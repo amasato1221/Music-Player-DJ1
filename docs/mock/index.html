@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>DJ1 メイン画面（モック）</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!--
+  DJ1 メイン画面（W-01）のモック。見た目の確認用で、ボタン類は表示の切替だけ動く。
+  URL の指定: ?decks=2 で2デッキ表示、?layout=waveform / library で画面の並び、?fx=1 で FX の帯を開く。
+  曲名・アーティスト名はすべて架空。
+-->
+<div class="app" id="app">
+  <!-- 1. 上部バー -->
+  <header class="topbar">
+    <div class="logo"><span class="mark"></span>DJ1</div>
+    <div class="seg" title="デッキ数（Tab）">
+      <button id="btn2">2 デッキ</button><button id="btn4">4 デッキ</button>
+    </div>
+    <div class="seg" title="画面の並び">
+      <button data-layout="standard">標準</button><button data-layout="waveform">波形大</button><button data-layout="library">ライブラリ大</button>
+    </div>
+    <button id="btnFx">FX</button>
+    <span class="spacer"></span>
+    <button class="rec-btn"><span class="dot"></span>録音</button>
+    <div class="status">
+      <span>出力: スピーカー ／ 試聴: USB オーディオ 3-4</span>
+      <span>CPU</span><span class="cpu"><i></i></span>
+      <span class="mono">14:32</span>
+    </div>
+    <button class="ghost" title="設定（Ctrl+,）" onclick="location.href='settings.html'">⚙</button>
+  </header>
+
+  <!-- FX の帯（FX ボタンで開閉） -->
+  <section class="fxbar">
+    <div class="fxunit"><span class="name">FX1</span>
+      <div class="fxslot"><select><option>エコー</option></select><span class="knob" style="--v:150"></span></div>
+      <div class="fxslot"><select><option>リバーブ</option></select><span class="knob" style="--v:90"></span></div>
+      <div class="fxslot"><select><option>（なし）</option></select></div>
+      <span class="muted">拍</span><div class="seg"><button>1/2</button><button class="on">1</button><button>2</button></div>
+      <span class="muted">先</span><div class="seg"><button class="on">1</button><button>2</button><button>3</button><button>4</button><button>M</button></div>
+      <button class="on">ON</button>
+    </div>
+    <div class="fxunit"><span class="name">FX2</span>
+      <div class="fxslot"><select><option>フランジャー</option></select><span class="knob" style="--v:120"></span></div>
+      <div class="fxslot"><select><option>フィルター</option></select><span class="knob" style="--v:200"></span></div>
+      <div class="fxslot"><select><option>（なし）</option></select></div>
+      <span class="muted">拍</span><div class="seg"><button>1/2</button><button>1</button><button class="on">2</button></div>
+      <span class="muted">先</span><div class="seg"><button>1</button><button class="on">2</button><button>3</button><button>4</button><button>M</button></div>
+      <button>ON</button>
+    </div>
+  </section>
+
+  <!-- 2. 拡大波形（全デッキ） -->
+  <section class="waves" id="waves">
+    <canvas id="waveCanvas"></canvas>
+    <div class="playhead"></div>
+    <div class="zoom"><button>−</button><button>＋</button></div>
+  </section>
+
+  <!-- 3. デッキとミキサー -->
+  <section class="middle">
+    <div class="deckcol" id="left"></div>
+    <div class="mixer">
+      <div class="chs" id="chs"></div>
+      <div>
+        <div class="masterrow">
+          <div class="knobbox"><span class="knob" style="--v:150"></span>試聴⇔マスター</div>
+          <div class="knobbox"><span class="knob" style="--v:170"></span>ヘッドホン</div>
+          <div class="knobbox"><span class="knob" style="--v:190"></span>マスター</div>
+        </div>
+        <div class="xfade" style="margin-top:6px"><span class="muted">A</span><div class="hfader" style="--pos:46%"><i></i></div><span class="muted">B</span></div>
+      </div>
+    </div>
+    <div class="deckcol" id="right"></div>
+  </section>
+
+  <!-- 5. ライブラリ -->
+  <section class="library">
+    <nav class="tree">
+      <ul>
+        <li>♪ すべての曲 <span class="muted" style="margin-left:auto">1,248</span></li>
+        <li>▾ プレイリスト</li>
+        <li class="sub sel">週末セット</li>
+        <li class="sub">ウォームアップ</li>
+        <li class="sub">ピーク 128</li>
+        <li>▾ P1 から <span class="badge">P1</span></li>
+        <li class="sub">P1 のプレイリスト</li>
+        <li class="sub">P1 の書き出し</li>
+        <li class="sub">パート分離済み</li>
+        <li>🕘 履歴</li>
+        <li>📁 フォルダ</li>
+      </ul>
+    </nav>
+    <div class="tracks">
+      <div class="bar">
+        <input class="search" placeholder="曲名・アーティスト・BPM で検索（Ctrl+F）">
+        <span class="muted">週末セット（12 曲・58 分）</span>
+        <span class="spacer"></span>
+        <button>相性の良いキーだけ</button>
+        <button onclick="location.href='p1-import.html'">P1 から取り込み…</button>
+      </div>
+      <div class="tablewrap"><table id="trackTable"></table></div>
+    </div>
+  </section>
+</div>
+
+<script>
+// ---- 表示の切替（URL の指定とボタン） ----
+const params = new URLSearchParams(location.search);
+const app = document.getElementById('app');
+let decks = params.get('decks') === '2' ? 2 : 4;
+let layout = params.get('layout') || 'standard';
+if (params.get('fx') === '1') app.classList.add('fx-open');
+
+function applyView() {
+  app.classList.toggle('decks-2', decks === 2);
+  app.classList.remove('layout-waveform', 'layout-library');
+  if (layout !== 'standard') app.classList.add('layout-' + layout);
+  document.getElementById('btn2').classList.toggle('on', decks === 2);
+  document.getElementById('btn4').classList.toggle('on', decks === 4);
+  document.querySelectorAll('[data-layout]').forEach(b => b.classList.toggle('on', b.dataset.layout === layout));
+  document.getElementById('btnFx').classList.toggle('on', app.classList.contains('fx-open'));
+  requestAnimationFrame(drawAll);
+}
+document.getElementById('btn2').onclick = () => { decks = 2; applyView(); };
+document.getElementById('btn4').onclick = () => { decks = 4; applyView(); };
+document.querySelectorAll('[data-layout]').forEach(b => b.onclick = () => { layout = b.dataset.layout; applyView(); });
+document.getElementById('btnFx').onclick = () => { app.classList.toggle('fx-open'); applyView(); };
+
+// ---- 架空の曲データ ----
+const deckData = [
+  { no: 1, title: 'Neon Harbor (Extended)', artist: 'Kaito Mirai', bpm: '126.00', pct: '+0.8%', key: 'Am', keyOk: true, remain: '-04:12.3', elapsed: '02:31.7', master: true, playing: true, art: ['#1b6ca8', '#41e0d0'], seed: 3, stems: true },
+  { no: 2, title: 'Paper Lanterns', artist: 'Sora & The Tide', bpm: '126.00', pct: '-1.6%', key: 'Em', keyOk: true, remain: '-05:40.9', elapsed: '00:48.2', master: false, playing: true, art: ['#b8461b', '#ffc35c'], seed: 7, stems: false },
+  { no: 3, title: 'Midnight Circuit', artist: 'Ren Takeda', bpm: '124.00', pct: '0.0%', key: 'Dm', keyOk: true, remain: '-06:02.0', elapsed: '00:00.0', master: false, playing: false, art: ['#2f7a2a', '#c6f07a'], seed: 11, stems: true },
+  { no: 4, title: 'Glass Garden (P1 Mix)', artist: 'あなたの曲（P1 書き出し）', bpm: '128.00', pct: '0.0%', key: 'F#m', keyOk: false, remain: '-03:55.4', elapsed: '00:00.0', master: false, playing: false, art: ['#6a2a8a', '#f09ae0'], seed: 19, stems: false, p1: true },
+];
+const cueColors = ['#ff5a5a', '#ff9a3c', '#f2d64b', '#57d08a', '#3fc5f0', '#4f7bff', '#b06cff', '#ff6fb5'];
+
+// ---- デッキの組み立て ----
+function deckHtml(d) {
+  const pads = Array.from({ length: 8 }, (_, i) => {
+    const set = d.no <= 2 ? i < (d.no === 1 ? 5 : 3) : d.no === 3 && i < 2;
+    const times = ['00:00', '00:31', '01:02', '02:04', '03:06'];
+    return `<div class="pad ${set ? 'set' : ''}" style="--pc:${cueColors[i]}"><b>${'ABCDEFGH'[i]}</b><span class="muted mono">${set ? times[i] : ''}</span></div>`;
+  }).join('');
+  return `
+  <div class="deck d${d.no}">
+    <div class="deck-head">
+      <div class="deck-no">${d.no}</div>
+      <div class="art" style="background:linear-gradient(135deg,${d.art[0]},${d.art[1]})"></div>
+      <div style="min-width:0"><div class="title">${d.title}</div><div class="artist">${d.artist}</div></div>
+      <div class="chips">
+        ${d.p1 ? '<span class="chip tag-p1">P1</span>' : ''}
+        <span class="chip ${d.keyOk ? 'key-ok' : ''}" title="キー（緑は相性の良いキー）">${d.key}</span>
+        ${d.master ? '<span class="chip master">マスター</span>' : '<span class="chip">マスター</span>'}
+      </div>
+      <div class="times mono"><div class="remain">${d.remain}</div><div class="muted">${d.elapsed}</div></div>
+    </div>
+    <div class="overview"><canvas data-overview="${d.no}"></canvas></div>
+    <div class="deck-body">
+      <div class="pads">
+        <div class="tabs"><button class="on">ホットキュー</button><button>ループ</button><button>ビートジャンプ</button><button>パート</button></div>
+        <div class="padgrid">${pads}</div>
+        <div class="loopbar">
+          <span class="muted">ループ</span><button>½</button><button>1</button><button>2</button><button class="${d.no === 1 ? 'on' : ''}">4</button><button>8</button><button>16</button><button>×2</button>
+          <span class="spacer"></span>
+          ${d.stems ? '<div class="stems" style="width:150px"><button class="on" title="ボーカル">Vo</button><button class="on" title="ドラム">Dr</button><button title="ベース（ミュート中）">Ba</button><button class="on" title="その他">他</button></div>' : '<span class="muted" title="右クリック「パートを作る」で準備">パート: なし</span>'}
+        </div>
+      </div>
+      <div class="jogwrap">
+        <div class="jog" style="--rot:${d.seed * 37}deg"><div><div class="bpm mono">${d.bpm}</div><div class="pct mono">${d.pct}</div></div></div>
+        <div class="transport"><button class="cue">CUE</button><button class="play ${d.playing ? 'on' : ''}">${d.playing ? '❚❚' : '▶'}</button><button class="${d.no === 2 ? 'on' : ''}">SYNC</button></div>
+      </div>
+      <div class="tempo">
+        <button class="on" title="キー固定">キー固定</button>
+        <div class="vfader" style="--pos:${50 + d.seed}%"><i></i></div>
+        <span class="muted">±10%</span>
+        <button>KEY ±0</button>
+      </div>
+    </div>
+  </div>`;
+}
+document.getElementById('left').innerHTML = deckHtml(deckData[0]) + deckHtml(deckData[2]);
+document.getElementById('right').innerHTML = deckHtml(deckData[1]) + deckHtml(deckData[3]);
+
+// ---- ミキサーのチャンネル（並びは 3・1・2・4） ----
+function chHtml(n, lv, vol, cue) {
+  const k = (v, l) => `<div class="knobbox"><span class="knob" style="--v:${v}"></span>${l}</div>`;
+  return `<div class="ch ch${n}">
+    <span class="lbl">${n}</span>${k(135, 'ゲイン')}${k(150, '高')}${k(135, '中')}${k(n === 2 ? 40 : 135, '低')}${k(135, 'フィルター')}
+    <div class="faderrow"><div class="meter" style="--lv:${lv}%"><i></i></div><div class="vfader" style="--pos:${vol}%"><i></i></div></div>
+    <button class="cuebtn ${cue ? 'on' : ''}" title="ヘッドホンで試聴">🎧</button>
+  </div>`;
+}
+document.getElementById('chs').innerHTML = chHtml(3, 0, 80, false) + chHtml(1, 72, 18, false) + chHtml(2, 64, 30, true) + chHtml(4, 0, 80, false);
+
+// ---- 曲一覧 ----
+const tracks = [
+  ['Neon Harbor (Extended)', 'Kaito Mirai', 'Tech House', '126.00', 'Am', '6:44', 5, 1],
+  ['Paper Lanterns', 'Sora & The Tide', 'Deep House', '128.00', 'Em', '6:29', 4, 2],
+  ['Midnight Circuit', 'Ren Takeda', 'Techno', '124.00', 'Dm', '6:02', 4, 3],
+  ['Glass Garden (P1 Mix)', 'あなたの曲', 'House', '128.00', 'F#m', '3:55', 3, 4, 'p1'],
+  ['Saltwater Drive', 'Mina Hoshino', 'Nu Disco', '122.00', 'C', '5:12', 4],
+  ['Low Tide Theory', 'Aki Kurosawa', 'Deep House', '124.00', 'Gm', '7:01', 3],
+  ['Concrete Bloom', 'North Ward', 'Techno', '130.00', 'Am', '6:15', 5],
+  ['Afterglow Signal', 'Yui & Kenji', 'Progressive', '126.00', 'G', '7:22', 4],
+  ['Rooftop Static', 'Haruto Sato', 'Tech House', '127.00', 'Bm', '5:48', 3],
+  ['Velvet Freeway', 'Luma Park', 'Disco', '120.00', 'F', '4:59', 4],
+  ['Signal Fires', 'Kaito Mirai', 'House', '125.00', 'Em', '6:10', 2, 0, 'p1'],
+  ['Ocean Bus 9', 'Twin Ferns', 'Breaks', '132.00', 'D', '5:33', 3],
+];
+const artColors = ['#1b6ca8', '#b8461b', '#2f7a2a', '#6a2a8a', '#8a6a1b', '#1b8a7a', '#8a1b3a', '#3a4a9a', '#5a8a1b', '#9a3a1b', '#1b4a8a', '#7a1b8a'];
+let rows = '<colgroup><col style="width:34px"><col style="width:34px"><col><col style="width:18%"><col style="width:12%"><col style="width:70px"><col style="width:52px"><col style="width:56px"><col style="width:84px"></colgroup>';
+rows += '<tr><th>#</th><th></th><th>曲名</th><th>アーティスト</th><th>ジャンル</th><th>BPM</th><th>キー</th><th>長さ</th><th>評価</th></tr>';
+tracks.forEach((t, i) => {
+  const deckColor = t[7] ? `var(--d${t[7]})` : 'transparent';
+  rows += `<tr class="${i === 4 ? 'sel' : ''} ${t[7] ? 'loaded' : ''}" style="--dc:${deckColor}">
+    <td class="muted">${t[7] ? '▶' + t[7] : i + 1}</td>
+    <td><span class="mini" style="background:linear-gradient(135deg,${artColors[i]},#ddd3)"></span></td>
+    <td>${t[0]} ${t[8] ? '<span class="tag-p1">P1</span>' : ''}</td><td>${t[1]}</td><td class="muted">${t[2]}</td>
+    <td class="mono">${t[3]}</td><td style="color:${['Am', 'Em', 'Dm', 'C', 'G'].includes(t[4]) ? 'var(--ok)' : 'var(--text)'}">${t[4]}</td>
+    <td class="mono muted">${t[5]}</td><td class="stars">${'★'.repeat(t[6])}<span class="muted">${'☆'.repeat(5 - t[6])}</span></td></tr>`;
+});
+document.getElementById('trackTable').innerHTML = rows;
+
+// ---- 波形（決まった乱数で作る架空の波形。低・中・高の 3 帯域を重ねて描く） ----
+function rng(seed) { let s = seed * 9301 + 49297; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
+function makeWave(seed, n) {
+  const r = rng(seed), out = [];
+  for (let i = 0; i < n; i++) {
+    const beat = i % 16 < 3 ? 1 : 0.55;                      // 拍の頭を強く
+    const section = 0.6 + 0.4 * Math.sin(i / (n / 7) + seed); // 曲の盛り上がり
+    out.push({ lo: (0.35 + 0.45 * r()) * beat * section, mid: (0.25 + 0.35 * r()) * section, hi: (0.1 + 0.25 * r()) * section });
+  }
+  return out;
+}
+function fitCanvas(c) {
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  c.width = Math.max(1, w * dpr); c.height = Math.max(1, h * dpr);
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); return [g, w, h];
+}
+function drawBands(g, data, x0, w, yMid, hHalf, color) {
+  const n = data.length, step = w / n;
+  [['lo', color, 1], ['mid', '#ffffff', 0.55], ['hi', '#ffffff', 0.9]].forEach(([band, col, a]) => {
+    g.globalAlpha = band === 'lo' ? 1 : a * 0.6; g.fillStyle = col;
+    for (let i = 0; i < n; i++) { const v = data[i][band] * hHalf; g.fillRect(x0 + i * step, yMid - v, Math.max(1, step - 0.2), v * 2); }
+  });
+  g.globalAlpha = 1;
+}
+function drawAll() {
+  // 拡大波形: 表示中のデッキを縦に並べる
+  const c = document.getElementById('waveCanvas'), [g, w, h] = fitCanvas(c);
+  g.clearRect(0, 0, w, h);
+  const shown = deckData.slice(0, decks), rowH = h / shown.length;
+  shown.forEach((d, k) => {
+    const y = k * rowH, mid = y + rowH / 2, color = getComputedStyle(document.documentElement).getPropertyValue('--d' + d.no).trim();
+    g.fillStyle = k % 2 ? '#101317' : '#0d0f12'; g.fillRect(0, y, w, rowH);
+    drawBands(g, makeWave(d.seed + 100, 360), 0, w, mid, rowH * 0.42, color);
+    // 拍の線（4 拍ごとに太く）
+    const beatW = w / 32, off = (d.seed * 7) % beatW;
+    for (let b = 0; b < 34; b++) { g.fillStyle = b % 4 ? '#ffffff22' : '#ffffff66'; g.fillRect(off + b * beatW, y, b % 4 ? 1 : 2, rowH); }
+    // ループ範囲（デッキ1）とキュー点
+    if (d.no === 1) { g.fillStyle = '#57d08a22'; g.fillRect(w / 2 - beatW * 2, y, beatW * 4, rowH); }
+    g.fillStyle = cueColors[d.no]; g.beginPath(); g.moveTo(off + beatW * 4, y); g.lineTo(off + beatW * 4 + 7, y); g.lineTo(off + beatW * 4, y + 8); g.fill();
+    g.fillStyle = color; g.font = 'bold 11px sans-serif'; g.fillText(String(d.no), 6, y + 14);
+    if (k) { g.fillStyle = '#2a3038'; g.fillRect(0, y, w, 1); }
+  });
+  // 全体波形: 各デッキ
+  document.querySelectorAll('[data-overview]').forEach(c2 => {
+    const d = deckData[c2.dataset.overview - 1];
+    const [g2, w2, h2] = fitCanvas(c2); g2.clearRect(0, 0, w2, h2);
+    const color = getComputedStyle(document.documentElement).getPropertyValue('--d' + d.no).trim();
+    drawBands(g2, makeWave(d.seed, 260), 0, w2, h2 / 2, h2 * 0.45, color);
+    const pos = d.playing || d.no <= 2 ? (d.no === 1 ? 0.37 : 0.12) : 0;
+    g2.fillStyle = '#000a'; g2.fillRect(0, 0, w2 * pos, h2);
+    g2.fillStyle = '#fff'; g2.fillRect(w2 * pos, 0, 2, h2);
+    [0, 0.08, 0.16, 0.32, 0.48].slice(0, d.no === 1 ? 5 : d.no === 2 ? 3 : 2).forEach((p, i) => { g2.fillStyle = cueColors[i]; g2.fillRect(w2 * p, 0, 3, 6); });
+  });
+}
+window.addEventListener('resize', drawAll);
+applyView();
+</script>
+</body>
+</html>

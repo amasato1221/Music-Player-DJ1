@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><title>DJ1 設定（モック）</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<!-- 設定（W-02）のモック。左のページ一覧のうち「音声出力」を開いた状態。 -->
+<div class="dialog-page">
+  <div class="dialog split">
+    <h1>設定</h1>
+    <div class="body">
+      <div class="side">
+        <div class="sel">音声出力</div><div>デッキ</div><div>解析</div><div>表示</div><div>ライブラリ</div><div>更新</div>
+      </div>
+      <div style="display:grid;gap:12px">
+        <div class="form">
+          <label>マスター出力（スピーカー）</label><select><option>スピーカー（Realtek(R) Audio）1-2</option></select>
+          <label>ヘッドホン出力（試聴）</label><select><option>USB オーディオ 3-4</option><option>なし</option></select>
+          <label>低遅延（排他モード）</label><select><option>使う（Windows のみ）</option><option>使わない</option></select>
+          <label>バッファ</label><select><option>10 ms（おすすめ）</option><option>5 ms</option><option>20 ms</option><option>50 ms</option></select>
+          <label>サンプル周波数</label><select><option>48,000 Hz</option><option>44,100 Hz</option></select>
+          <label>音の確認</label><div><button>マスターで鳴らす</button> <button>ヘッドホンで鳴らす</button></div>
+        </div>
+        <div class="note">ヘッドホン出力は、マスターと別の装置か、4 ch 以上の装置の 3-4 ch を選びます。同じ装置の 1-2 ch は選べません。</div>
+        <div class="note">遅れ: 出力 12.4 ms（バッファ 10 ms ＋ 装置 2.4 ms）</div>
+      </div>
+    </div>
+    <div class="foot"><button>キャンセル</button><button class="primary">保存</button></div>
+  </div>
+</div>
+</body>
+</html>

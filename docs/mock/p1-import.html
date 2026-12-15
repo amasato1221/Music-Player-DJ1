@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><title>DJ1 P1 から取り込み（モック）</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<!-- P1 から取り込み（W-03）のモック。「パート分離の結果」を選び、元の曲と組を確かめている状態。 -->
+<div class="dialog-page">
+  <div class="dialog">
+    <h1>P1 から取り込み</h1>
+    <div class="body">
+      <div class="note">P1 が見つかりました（P1 の保存場所: %APPDATA%\MusicSoftwareP1）。</div>
+      <div class="choice">
+        <div><b>プレイリスト</b><span class="muted">P1 のプレイヤーで保存した .m3u8 を、DJ1 のプレイリストにします</span></div>
+        <div><b>書き出した曲のフォルダ</b><span class="muted">P1 で書き出した WAV・AIFF・MP3 を「P1 の書き出し」に登録します</span></div>
+        <div class="sel"><b>パート分離の結果</b><span class="muted">ボーカル・ドラム・ベース・その他の WAV を、元の曲のパートとして使います</span></div>
+      </div>
+      <div class="form">
+        <label>パートのフォルダ</label><div style="display:flex;gap:6px"><input type="text" value="ミュージック\パート分離\Glass Garden" style="flex:1"><button>選ぶ…</button></div>
+        <label>元の曲</label><select><option>Glass Garden (P1 Mix) — あなたの曲（3:55）</option></select>
+      </div>
+      <table>
+        <tr><th>パート</th><th>ファイル</th><th>長さ</th><th>確認</th></tr>
+        <tr><td>ボーカル</td><td>vocals.wav</td><td class="mono">3:55.42</td><td style="color:var(--ok)">✓ 長さが一致</td></tr>
+        <tr><td>ドラム</td><td>drums.wav</td><td class="mono">3:55.42</td><td style="color:var(--ok)">✓ 長さが一致</td></tr>
+        <tr><td>ベース</td><td>bass.wav</td><td class="mono">3:55.42</td><td style="color:var(--ok)">✓ 長さが一致</td></tr>
+        <tr><td>その他</td><td>other.wav</td><td class="mono">3:55.42</td><td style="color:var(--ok)">✓ 長さが一致</td></tr>
+      </table>
+    </div>
+    <div class="foot"><button onclick="location.href='index.html'">キャンセル</button><button class="primary">取り込む</button></div>
+  </div>
+</div>
+</body>
+</html>
