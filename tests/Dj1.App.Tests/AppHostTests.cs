@@ -1,12 +1,16 @@
 using Dj1.App.Hosting;
+using Dj1.Core.Diagnostics;
+using Dj1.Core.Help;
 using Dj1.Core.Settings;
 using Dj1.Engine.Mixing;
 using Dj1.Tests.Shared;
 using Dj1.ViewModels;
+using MusicSoftware.Core.Diagnostics;
+using MusicSoftware.Core.Update;
 
 namespace Dj1.App.Tests;
 
-/// <summary>アプリの組み立て（テスト仕様書 T-A07〜A16）。</summary>
+/// <summary>アプリの組み立て（テスト仕様書 T-A07〜A16、T-A30〜A52）。</summary>
 public class AppHostTests
 {
     private readonly FakeOutputDevice _master = new();
@@ -14,9 +18,57 @@ public class AppHostTests
     private readonly MemorySettingsStore _store = new();
     private readonly ListLogger _log = new();
     private readonly FixedTime _time = new(DateTimeOffset.UnixEpoch);
-    private Func<SettingsViewModel, Task<bool>> _show = _ => Task.FromResult(false);
+    private readonly FakeDialogs _dialogs = new();
+    private readonly FakeUpdateClient _updates = new();
+    private readonly ListProblemReporter _problems = new();
+    private readonly List<Action> _posted = [];
+    private IReadOnlyList<RunMarker> _exits = [];
+    private int _shutdowns;
+    private bool _postNow = true;
 
-    private AppHost Create() => new(_master, _cue, _store, _log, _time, vm => _show(vm));
+    private AppHost Create() => new(new AppHostOptions
+    {
+        MasterDevice = _master,
+        CueDevice = _cue,
+        Settings = _store,
+        Logger = _log,
+        Time = _time,
+        Dialogs = _dialogs,
+        CreateUpdateClient = channel =>
+        {
+            _updates.Channel = channel;
+            return _updates;
+        },
+        RequestShutdown = () => _shutdowns++,
+        Problems = _problems,
+        PreviousAbnormalExits = _exits,
+        ReadLog = _ => "2026-12-15 10:00:00.000 INFO 【DJ1】起動しました",
+        StartedLocal = new DateTime(2026, 12, 15, 11, 0, 0),
+        AppVersion = "0.1.0",
+        LogFolder = "/logs",
+        Post = action =>
+        {
+            if (_postNow)
+            {
+                action();
+            }
+            else
+            {
+                _posted.Add(action);
+            }
+        },
+        RunInBackground = action =>
+        {
+            action();
+            return Task.CompletedTask;
+        },
+    });
+
+    /// <summary>利用上の注意に同意済み・送信に回答済みの設定にする。</summary>
+    private void AlreadyAnswered(bool send = true) =>
+        _store.Sections[Dj1SettingsService.GeneralSection] = new GeneralSettings { AcceptedNoticeVersion = Dj1Notices.Version, SendCrashReports = send };
+
+    private GeneralSettings SavedGeneral => (GeneralSettings)_store.Sections[Dj1SettingsService.GeneralSection];
 
     [Fact]
     public void 起動すると設定を読み出力を開き状態を出す()
@@ -26,11 +78,13 @@ public class AppHostTests
         using var host = Create();
         var main = host.Start();
         Assert.Same(main, host.Main);
+        Assert.Equal(DeckCount.Four, host.Settings.Deck.Count);
         Assert.True(main.IsFourDecks);
         Assert.Single(_master.Starts);
         Assert.Single(_cue.Starts);
         Assert.Equal("出力: スピーカー ／ 試聴: USB オーディオ", main.OutputText);
-        Assert.Contains("INFO 起動しました", _log.Lines);
+        Assert.Equal("DJ1", main.WindowTitle);
+        Assert.Contains("INFO 起動しました（版 0.1.0）", _log.Lines);
     }
 
     [Fact]
@@ -58,7 +112,7 @@ public class AppHostTests
     {
         using var host = Create();
         host.Start();
-        _show = vm =>
+        _dialogs.Settings = vm =>
         {
             vm.SelectedCue = vm.CueChoices[2];
             return Task.FromResult(true);
@@ -68,6 +122,7 @@ public class AppHostTests
         Assert.Equal(2, _master.Starts.Count);
         Assert.Single(_cue.Starts);
         Assert.Equal("出力: スピーカー ／ 試聴: USB オーディオ", host.Main!.OutputText);
+        Assert.Empty(_updates.CheckedChannels);   // 系統を変えていないので確かめ直さない
     }
 
     [Fact]
@@ -75,7 +130,7 @@ public class AppHostTests
     {
         using var host = Create();
         host.Start();
-        _show = vm =>
+        _dialogs.Settings = vm =>
         {
             vm.SelectedCue = vm.CueChoices[2];
             vm.TestCueCommand.Execute(null);
@@ -102,14 +157,8 @@ public class AppHostTests
     {
         using var host = Create();
         var main = host.Start();
-        int shown = 0;
-        _show = _ =>
-        {
-            shown++;
-            return Task.FromResult(false);
-        };
         main.OpenSettingsCommand.Execute(null);
-        Assert.Equal(1, shown);
+        Assert.Equal(["settings"], _dialogs.Shown);
     }
 
     [Fact]
@@ -119,7 +168,7 @@ public class AppHostTests
         using var host = Create();
         host.Start();
         SettingsViewModel? shownVm = null;
-        _show = vm =>
+        _dialogs.Settings = vm =>
         {
             shownVm = vm;
             return Task.FromResult(false);
@@ -130,21 +179,250 @@ public class AppHostTests
     }
 
     [Fact]
-    public void 閉じると装置を閉じる()
+    public async Task 更新の系統を変えて保存すると全体の設定を保存し確かめ直す()
+    {
+        AlreadyAnswered();
+        using var host = Create();
+        host.Start();
+        SettingsViewModel? shownVm = null;
+        _dialogs.Settings = vm =>
+        {
+            shownVm = vm;
+            vm.SelectedChannel = vm.ChannelChoices[1];
+            vm.SendCrashReports = false;
+            return Task.FromResult(true);
+        };
+        Assert.True(await host.OpenSettingsAsync());
+        Assert.Equal("今の版: 0.1.0", shownVm!.VersionText);
+        Assert.Equal(UpdateChannel.Developer, SavedGeneral.UpdateChannel);
+        Assert.False(SavedGeneral.SendCrashReports);
+        Assert.Equal(Dj1Notices.Version, SavedGeneral.AcceptedNoticeVersion);
+        Assert.Equal([UpdateChannel.Developer], _updates.CheckedChannels);
+    }
+
+    [Fact]
+    public void 閉じると装置を閉じ更新がなければ何もしない()
     {
         var host = Create();
         host.Start();
         host.Dispose();
+        host.Dispose();   // 2 回目は何もしない
         Assert.True(_master.Disposed);
         Assert.True(_cue.Disposed);
+        Assert.Empty(_updates.AppliedOnExit);
+        Assert.Single(_log.Lines, l => l == "INFO 終了しました");
     }
 
     [Fact]
-    public void 引数がnullなら例外()
+    public void 引数がnullなら例外() => Assert.Throws<ArgumentNullException>(() => new AppHost(null!));
+
+    // ── 起動時の確認（画面遷移図 2章）──
+
+    [Fact]
+    public async Task 初回は利用上の注意と送信の同意を聞いて保存する()
     {
-        Assert.Throws<ArgumentNullException>(() => new AppHost(_master, _cue, null!, _log, _time, _show));
-        Assert.Throws<ArgumentNullException>(() => new AppHost(_master, _cue, _store, null!, _time, _show));
-        Assert.Throws<ArgumentNullException>(() => new AppHost(_master, _cue, _store, _log, null!, _show));
-        Assert.Throws<ArgumentNullException>(() => new AppHost(_master, _cue, _store, _log, _time, null!));
+        _updates.IsInstalled = false;
+        using var host = Create();
+        host.Start();
+        Assert.True(await host.RunStartupAsync());
+        Assert.Equal(["notice", "ask:" + Dj1Reporting.ConsentTitle], _dialogs.Shown);
+        Assert.Equal(Dj1Reporting.ConsentMessage, _dialogs.Messages[0]);
+        Assert.Equal(Dj1Notices.Version, SavedGeneral.AcceptedNoticeVersion);
+        Assert.True(SavedGeneral.SendCrashReports);
+        Assert.Equal(2, _store.FlushCount);
+        Assert.Equal(UpdateState.NotInstalled, host.Updates.State);
+        Assert.Equal(0, _shutdowns);
+    }
+
+    [Fact]
+    public async Task 利用上の注意に同意しないと終了しほかは聞かない()
+    {
+        _dialogs.AgreeNotice = false;
+        using var host = Create();
+        host.Start();
+        Assert.False(await host.RunStartupAsync());
+        Assert.Equal(["notice"], _dialogs.Shown);
+        Assert.Equal(1, _shutdowns);
+        Assert.False(_store.Sections.ContainsKey(Dj1SettingsService.GeneralSection));
+        Assert.Equal(UpdateState.Idle, host.Updates.State);
+        Assert.Contains("INFO 利用上の注意に同意しなかったため終了します", _log.Lines);
+    }
+
+    [Fact]
+    public async Task 送信に同意しなければいいえで保存する()
+    {
+        _store.Sections[Dj1SettingsService.GeneralSection] = new GeneralSettings { AcceptedNoticeVersion = Dj1Notices.Version };
+        _dialogs.AskAnswer = false;
+        using var host = Create();
+        host.Start();
+        Assert.True(await host.RunStartupAsync());
+        Assert.Equal(["ask:" + Dj1Reporting.ConsentTitle], _dialogs.Shown);
+        Assert.False(SavedGeneral.SendCrashReports);
+    }
+
+    [Fact]
+    public async Task 二回目以降は何も聞かず更新を確かめる()
+    {
+        AlreadyAnswered();
+        using var host = Create();
+        host.Start();
+        Assert.True(await host.RunStartupAsync());
+        Assert.Empty(_dialogs.Shown);
+        Assert.Equal([UpdateChannel.Stable], _updates.CheckedChannels);
+        Assert.Equal(UpdateState.UpToDate, host.Updates.State);
+        Assert.Null(host.AbnormalExitReport);
+        Assert.Equal(0, _store.FlushCount);
+    }
+
+    [Fact]
+    public async Task 前回が異常終了で送信に同意していれば印を付けて送りお知らせを出す()
+    {
+        AlreadyAnswered(send: true);
+        _exits = [new RunMarker { ProcessId = 1, Version = "0.1.0", StartedLocal = new DateTime(2026, 12, 15, 9, 59, 0), LastModeId = "dj1" }];
+        using var host = Create();
+        host.Start();
+        await host.RunStartupAsync();
+        await host.AbnormalExitReport!;
+        var report = Assert.Single(_problems.Reports);
+        Assert.StartsWith("【DJ1】前回の起動が正常に終了しませんでした", report.Summary);
+        Assert.Contains("起動しました", report.Details["previous_log"]);
+        Assert.Equal(Dj1Reporting.ReportedStatus, host.Main!.NoticeText);
+        Assert.Empty(_dialogs.Shown);
+    }
+
+    [Fact]
+    public async Task 前回が異常終了で送信に同意していなければ設定へ案内する()
+    {
+        AlreadyAnswered(send: false);
+        _exits = [RunMarker.Unreadable];
+        using var host = Create();
+        host.Start();
+        await host.RunStartupAsync();
+        Assert.Equal(["inform:" + AbnormalExitPolicy.GuideTitle], _dialogs.Shown);
+        Assert.Equal(Dj1Reporting.GuideMessage, _dialogs.Messages[0]);
+        Assert.Empty(_problems.Reports);
+        Assert.Null(host.Main!.NoticeText);
+    }
+
+    // ── 自動更新（基本設計書 8章）──
+
+    [Fact]
+    public async Task 新しい版を見つけるとダウンロードして帯を出す()
+    {
+        AlreadyAnswered();
+        _updates.Result = new UpdateCheckResult("0.2.0", null);
+        using var host = Create();
+        var main = host.Start();
+        Assert.Equal(UpdateState.ReadyToApply, await host.CheckForUpdateAsync(manual: false));
+        Assert.True(main.IsUpdateReady);
+        Assert.True(main.CanRestartToUpdate);
+        Assert.Contains("0.2.0", main.UpdateText);
+    }
+
+    [Fact]
+    public async Task 更新の知らせは画面のスレッドに渡してから表示する()
+    {
+        _postNow = false;
+        _updates.Result = new UpdateCheckResult("0.2.0", null);
+        using var host = Create();
+        var main = host.Start();
+        await host.CheckForUpdateAsync(manual: false);
+        Assert.False(main.IsUpdateReady);
+        foreach (var action in _posted)
+        {
+            action();
+        }
+
+        Assert.True(main.IsUpdateReady);
+    }
+
+    [Fact]
+    public async Task 画面を作る前に更新を確かめても落ちない()
+    {
+        using var host = Create();
+        Assert.Equal(UpdateState.UpToDate, await host.CheckForUpdateAsync(manual: true));
+        Assert.Null(host.Main);
+    }
+
+    [Fact]
+    public async Task 自動確認がオフなら手で確かめたときだけ確かめる()
+    {
+        _store.Sections[Dj1SettingsService.GeneralSection] = new GeneralSettings { AutoCheckUpdates = false };
+        using var host = Create();
+        host.Start();
+        Assert.Equal(UpdateState.Disabled, await host.CheckForUpdateAsync(manual: false));
+        Assert.Equal(UpdateState.UpToDate, await host.CheckForUpdateAsync(manual: true));
+        Assert.Single(_updates.CheckedChannels);
+    }
+
+    [Fact]
+    public async Task 再起動して更新は終了の後に適用して起動し直す()
+    {
+        _updates.Result = new UpdateCheckResult("0.2.0", null);
+        var host = Create();
+        var main = host.Start();
+        await host.CheckForUpdateAsync(manual: false);
+        main.RestartToUpdateCommand.Execute(null);
+        Assert.Equal([true], _updates.AppliedOnExit);
+        Assert.Equal(1, _shutdowns);
+        host.Dispose();
+        Assert.Equal([true], _updates.AppliedOnExit);   // 終了の処理で重ねて予約しない
+    }
+
+    [Fact]
+    public async Task 演奏中は再起動して更新を押せず終了時に適用する()
+    {
+        _updates.Result = new UpdateCheckResult("0.2.0", null);
+        var host = Create();
+        var main = host.Start();
+        await host.CheckForUpdateAsync(manual: false);
+        main.IsPerforming = true;
+        Assert.False(host.RestartToUpdate());
+        Assert.Equal(0, _shutdowns);
+        host.Dispose();
+        Assert.Equal([false], _updates.AppliedOnExit);
+    }
+
+    [Fact]
+    public void 起動前や準備ができていなければ再起動しない()
+    {
+        using var host = Create();
+        Assert.False(host.RestartToUpdate());   // Start の前
+        host.Start();
+        Assert.False(host.RestartToUpdate());   // 準備ができていない
+        Assert.Equal(0, _shutdowns);
+    }
+
+    [Fact]
+    public void 画面だけが準備完了でも更新がなければ終了しない()
+    {
+        using var host = Create();
+        var main = host.Start();
+        main.SetUpdateStatus(UpdateState.ReadyToApply, "準備完了");
+        Assert.False(host.RestartToUpdate());
+        Assert.Equal(0, _shutdowns);
+        Assert.Empty(_updates.AppliedOnExit);
+    }
+
+    // ── ヘルプ（W-09）──
+
+    [Fact]
+    public async Task ヘルプは版と更新の状態を出し今すぐ確認できる()
+    {
+        using var host = Create();
+        var main = host.Start();
+        HelpViewModel? shown = null;
+        _dialogs.Help = vm =>
+        {
+            shown = vm;
+            return Task.CompletedTask;
+        };
+        main.OpenHelpCommand.Execute(null);
+        Assert.Equal(["help"], _dialogs.Shown);
+        Assert.Equal("DJ1 版 0.1.0", shown!.VersionText);
+        Assert.Equal("ログの場所: /logs", shown.LogFolderText);
+        Assert.Equal(AppHost.NotCheckedText, shown.UpdateStatus);
+        await shown.CheckForUpdateAsync();
+        Assert.Equal("最新版を使用しています", shown.UpdateStatus);
     }
 }

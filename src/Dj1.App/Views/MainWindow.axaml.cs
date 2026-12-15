@@ -42,7 +42,7 @@ public sealed partial class MainWindow : Window
     internal void OnClockTick() => (DataContext as MainViewModel)?.Tick();
 
     /// <summary>
-    /// キー操作（Tab で 2/4 デッキ、Ctrl+, または ⌘+, で設定）。
+    /// キー操作（Tab で 2/4 デッキ、Ctrl+, または ⌘+, で設定、F1 でヘルプ）。
     /// </summary>
     internal void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
@@ -60,6 +60,11 @@ public sealed partial class MainWindow : Window
         else if (e.Key == Key.OemComma && command)
         {
             vm.OpenSettingsCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F1)
+        {
+            vm.OpenHelpCommand.Execute(null);
             e.Handled = true;
         }
     }
