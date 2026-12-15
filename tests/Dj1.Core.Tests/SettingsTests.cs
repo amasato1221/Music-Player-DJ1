@@ -1,5 +1,6 @@
 using Dj1.Core.Settings;
 using MusicSoftware.Core.Settings;
+using MusicSoftware.Core.Update;
 
 namespace Dj1.Core.Tests;
 
@@ -20,6 +21,10 @@ public class SettingsTests
         Assert.True(s.Deck.Quantize);
         Assert.Equal(ScreenLayout.Standard, s.Display.Layout);
         Assert.Equal(KeyNotation.Name, s.Display.KeyNotation);
+        Assert.Equal(UpdateChannel.Stable, s.General.UpdateChannel);
+        Assert.True(s.General.AutoCheckUpdates);
+        Assert.Null(s.General.SendCrashReports);
+        Assert.Equal(0, s.General.AcceptedNoticeVersion);
     }
 
     [Fact]
@@ -32,10 +37,13 @@ public class SettingsTests
     [Fact]
     public void 節がnullなら初期値で埋める()
     {
-        var s = SettingsRules.Normalize(new Dj1Settings { Audio = null!, Deck = null!, Display = null! });
+        var s = SettingsRules.Normalize(new Dj1Settings { Audio = null!, Deck = null!, Display = null!, Library = null!, General = null! });
+        Assert.NotNull(s.Library);
+        Assert.Empty(s.Library.Folders);
         Assert.NotNull(s.Audio);
         Assert.NotNull(s.Deck);
         Assert.NotNull(s.Display);
+        Assert.NotNull(s.General);
     }
 
     [Theory]
@@ -58,7 +66,10 @@ public class SettingsTests
             Audio = new AudioSettings { OutputMode = (AudioOutputMode)99 },
             Deck = new DeckSettings { Count = (DeckCount)3, TempoRange = 12 },
             Display = new DisplaySettings { Layout = (ScreenLayout)9, KeyNotation = (KeyNotation)9 },
+            General = new GeneralSettings { UpdateChannel = (UpdateChannel)7, AcceptedNoticeVersion = -3 },
         });
+        Assert.Equal(UpdateChannel.Stable, s.General.UpdateChannel);
+        Assert.Equal(0, s.General.AcceptedNoticeVersion);
         Assert.Equal(AudioOutputMode.Shared, s.Audio.OutputMode);
         Assert.Equal(DeckCount.Two, s.Deck.Count);
         Assert.Equal(10, s.Deck.TempoRange);
@@ -74,7 +85,12 @@ public class SettingsTests
             Audio = new AudioSettings { MasterDeviceId = "a", CueDeviceId = "b", BufferMs = 20, OutputMode = AudioOutputMode.Exclusive },
             Deck = new DeckSettings { Count = DeckCount.Four, TempoRange = 50 },
             Display = new DisplaySettings { Layout = ScreenLayout.Library, KeyNotation = KeyNotation.Circle },
+            General = new GeneralSettings { UpdateChannel = UpdateChannel.Developer, AutoCheckUpdates = false, SendCrashReports = false, AcceptedNoticeVersion = 2 },
         });
+        Assert.Equal(UpdateChannel.Developer, s.General.UpdateChannel);
+        Assert.False(s.General.AutoCheckUpdates);
+        Assert.False(s.General.SendCrashReports);
+        Assert.Equal(2, s.General.AcceptedNoticeVersion);
         Assert.Equal("a", s.Audio.MasterDeviceId);
         Assert.Equal("b", s.Audio.CueDeviceId);
         Assert.Equal(AudioOutputMode.Exclusive, s.Audio.OutputMode);
@@ -108,12 +124,21 @@ public class SettingsTests
             s.Audio.CueDeviceId = "usb";
             s.Deck.Count = DeckCount.Four;
             s.Display.Layout = ScreenLayout.Waveform;
+            s.Library.Folders = ["/music/a", "/music/b"];
+            s.General.UpdateChannel = UpdateChannel.Developer;
+            s.General.SendCrashReports = true;
+            s.General.AcceptedNoticeVersion = 1;
             service.Save(s);
 
             var loaded = new Dj1SettingsService(new JsonSettingsStore(file)).Load();
             Assert.Equal("usb", loaded.Audio.CueDeviceId);
             Assert.Equal(DeckCount.Four, loaded.Deck.Count);
             Assert.Equal(ScreenLayout.Waveform, loaded.Display.Layout);
+            Assert.Equal(["/music/a", "/music/b"], loaded.Library.Folders);
+            Assert.Equal(UpdateChannel.Developer, loaded.General.UpdateChannel);
+            Assert.True(loaded.General.SendCrashReports);
+            Assert.Equal(1, loaded.General.AcceptedNoticeVersion);
+            Assert.Contains("\"general\"", File.ReadAllText(file));
             Assert.True(File.Exists(file));
         }
         finally
@@ -123,6 +148,16 @@ public class SettingsTests
                 Directory.Delete(dir, true);
             }
         }
+    }
+
+    // 判定: 空でない && まだ入っていない（大文字・小文字は区別しない）
+    [Fact]
+    public void ライブラリのフォルダは空欄と重複を除き前後の空白を取る()
+    {
+        Assert.Equal(["/a", "/B"], SettingsRules.NormalizeFolders([" /a ", "", null, "  ", "/B", "/A", "/b"]));
+        Assert.Empty(SettingsRules.NormalizeFolders(null));
+        var s = SettingsRules.Normalize(new Dj1Settings { Library = new LibrarySettings { Folders = null! } });
+        Assert.Empty(s.Library.Folders);
     }
 
     [Fact]

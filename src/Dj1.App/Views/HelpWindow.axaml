@@ -1,0 +1,35 @@
+<!--
+  ヘルプ（W-09 バージョン情報と、利用上の注意の読み返し）。更新の状態の確認と「今すぐ確認」もここで行う。
+-->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Dj1.ViewModels"
+        xmlns:h="using:MusicSoftware.Core.Help"
+        x:Class="Dj1.App.Views.HelpWindow"
+        x:DataType="vm:HelpViewModel"
+        Title="ヘルプ"
+        Width="640" Height="560" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="16" RowSpacing="8">
+    <TextBlock x:Name="VersionText" Text="{Binding VersionText}" FontWeight="Bold" FontSize="16" />
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+      <TextBlock x:Name="UpdateStatusText" Text="{Binding UpdateStatus}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="460" />
+      <Button x:Name="CheckUpdateButton" Content="今すぐ確認" Command="{Binding CheckForUpdateCommand}" />
+    </StackPanel>
+    <TextBlock Grid.Row="2" x:Name="LogFolderText" Text="{Binding LogFolderText}" Classes="dim" TextWrapping="Wrap" />
+    <TextBlock Grid.Row="3" Text="{Binding NoticeTitle}" FontWeight="Bold" Margin="0,8,0,0" />
+    <ScrollViewer Grid.Row="4" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl x:Name="NoticeList" ItemsSource="{Binding Notices}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="h:UsageNotice">
+            <StackPanel Spacing="4" Margin="0,0,0,12">
+              <TextBlock Text="{Binding Title}" FontWeight="Bold" />
+              <TextBlock Text="{Binding Body}" TextWrapping="Wrap" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+    <Button Grid.Row="5" x:Name="CloseButton" Content="閉じる" HorizontalAlignment="Right" IsDefault="True" IsCancel="True" />
+  </Grid>
+</Window>

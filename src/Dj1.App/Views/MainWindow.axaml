@@ -1,15 +1,17 @@
 <!--
   メイン画面（W-01）。上から 上部バー・FX の帯・拡大波形・デッキとミキサー・ライブラリ（基本設計書 7章、モック docs/mock/index.html）。
-  中身は各版で入れる（v0.4 でミキサー）。横スクロールは出さない（最小 1280×720）。
+  中身は各版で入れる（v0.4 でミキサー、v0.5 でライブラリの LibraryView）。横スクロールは出さない（最小 1280×720）。
 -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Dj1.ViewModels"
         xmlns:c="using:Dj1.App.Converters"
+        xmlns:v="using:Dj1.App.Views"
         xmlns:sc="using:MusicSoftware.Shared.Avalonia.Controls"
         x:Class="Dj1.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Title="DJ1"
+        Title="{Binding WindowTitle}"
+        Icon="avares://Dj1/Assets/app.ico"
         Width="1600" Height="900" MinWidth="1280" MinHeight="720"
         WindowStartupLocation="CenterScreen">
   <Window.DataTemplates>
@@ -138,8 +140,8 @@
 
     <!-- 1. 上部バー -->
     <Border Classes="panel" Padding="8,0" x:Name="TopBar">
-      <DockPanel LastChildFill="False">
-        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <TextBlock Classes="logo" Text="DJ1" />
           <StackPanel Orientation="Horizontal">
             <Button x:Name="TwoDecksButton" Classes="choice" Classes.selected="{Binding IsTwoDecks}" Content="2 デッキ"
@@ -158,13 +160,32 @@
           <Button x:Name="FxButton" Classes="choice" Classes.selected="{Binding IsFxOpen}" Content="FX" Command="{Binding ToggleFxCommand}"
                   ToolTip.Tip="エフェクトの帯を開く・閉じる" />
         </StackPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-          <TextBlock x:Name="OutputStatus" Text="{Binding OutputText}" Classes="dim" VerticalAlignment="Center" />
+        <!-- 真ん中: お知らせ（前回の異常終了を送ったときなど）と更新の帯（W-08）。狭いときは文を「…」で縮める -->
+        <Grid Grid.Column="1" ColumnDefinitions="*,*" ColumnSpacing="8" Margin="12,0" VerticalAlignment="Center">
+          <DockPanel x:Name="NoticeBanner" IsVisible="{Binding HasNoticeText}" HorizontalAlignment="Right">
+            <Button x:Name="DismissNoticeButton" DockPanel.Dock="Right" Content="×" Width="28" Padding="0" HorizontalContentAlignment="Center" Margin="4,0,0,0" Command="{Binding DismissNoticeCommand}"
+                    ToolTip.Tip="お知らせを閉じる" AutomationProperties.Name="お知らせを閉じる" />
+            <TextBlock x:Name="NoticeText" Text="{Binding NoticeText}" Classes="warning" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding NoticeText}" VerticalAlignment="Center" />
+          </DockPanel>
+          <!-- 更新の帯はダウンロード中・準備完了・適用中だけ出す。演奏中は「再起動して更新」を押せない -->
+          <DockPanel x:Name="UpdateBanner" Grid.Column="1" IsVisible="{Binding HasUpdateText}" HorizontalAlignment="Right">
+            <Button x:Name="RestartToUpdateButton" DockPanel.Dock="Right" Content="再起動して更新" Margin="6,0,0,0" IsVisible="{Binding IsUpdateReady}"
+                    Command="{Binding RestartToUpdateCommand}" ToolTip.Tip="終了して更新し、起動し直します（演奏中は押せません）" />
+            <TextBlock x:Name="UpdateText" Text="{Binding UpdateText}" Classes="dim" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding UpdateText}" VerticalAlignment="Center" />
+          </DockPanel>
+        </Grid>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <TextBlock x:Name="OutputStatus" Text="{Binding OutputText}" Classes="dim" VerticalAlignment="Center" MaxWidth="300" TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding OutputText}" />
           <TextBlock x:Name="Clock" Text="{Binding ClockText}" VerticalAlignment="Center" FontFamily="monospace" />
           <Button x:Name="SettingsButton" Content="設定" Command="{Binding OpenSettingsCommand}"
                   ToolTip.Tip="設定（Ctrl+,）" AutomationProperties.Name="設定" />
+          <Button x:Name="HelpButton" Content="ヘルプ" Command="{Binding OpenHelpCommand}"
+                  ToolTip.Tip="バージョン情報・利用上の注意（F1）" AutomationProperties.Name="ヘルプ" />
         </StackPanel>
-      </DockPanel>
+      </Grid>
     </Border>
 
     <!-- 2. 拡大波形 -->
@@ -249,13 +270,13 @@
       </UniformGrid>
     </Grid>
 
-    <!-- 5. ライブラリ -->
-    <Grid Grid.Row="4" ColumnDefinitions="210,*" ColumnSpacing="4">
-      <Border x:Name="LibraryTree" Classes="panel">
-        <TextBlock Classes="preparing" Text="プレイリスト（準備中）" />
-      </Border>
-      <Border Grid.Column="1" x:Name="LibraryList" Classes="panel">
-        <TextBlock Classes="preparing" Text="曲一覧（準備中。v0.5 で使えるようになります）" />
+    <!-- 5. ライブラリ（v0.5。中身は LibraryView） -->
+    <Grid Grid.Row="4">
+      <Panel IsVisible="{Binding Library, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <v:LibraryView x:Name="LibraryPanel" DataContext="{Binding Library}" />
+      </Panel>
+      <Border x:Name="LibraryLoading" Classes="panel" IsVisible="{Binding Library, Converter={x:Static ObjectConverters.IsNull}}">
+        <TextBlock Classes="preparing" Text="ライブラリを読み込んでいます…" />
       </Border>
     </Grid>
   </Grid>

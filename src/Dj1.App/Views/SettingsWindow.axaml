@@ -1,9 +1,10 @@
 <!--
-  設定（W-02）。左にページ一覧、右に「音声出力」のページ（モック docs/mock/settings.html）。v0.1 では音声出力だけ使える。
+  設定（W-02）。左にページ一覧、右に「音声出力」のページ（モック docs/mock/settings.html）。使えるページは「音声出力」「更新」「ライブラリ」（v0.5）。
 -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Dj1.ViewModels"
+        xmlns:lib="using:Dj1.ViewModels.Library"
         x:Class="Dj1.App.Views.SettingsWindow"
         x:DataType="vm:SettingsViewModel"
         Title="設定"
@@ -11,14 +12,14 @@
         WindowStartupLocation="CenterOwner">
   <Grid RowDefinitions="*,Auto">
     <Grid ColumnDefinitions="160,*" Margin="16" ColumnSpacing="12">
-      <ListBox x:Name="PageList" ItemsSource="{Binding Pages}" SelectedIndex="0" Background="Transparent">
+      <ListBox x:Name="PageList" ItemsSource="{Binding Pages}" SelectedIndex="{Binding SelectedPageIndex}" Background="Transparent">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:SettingsPage">
             <TextBlock Text="{Binding DisplayName}" Classes.dim="{Binding !IsAvailable}" />
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <StackPanel Grid.Column="1" Spacing="10">
+      <StackPanel x:Name="AudioPage" Grid.Column="1" Spacing="10" IsVisible="{Binding IsAudioPage}">
         <Grid ColumnDefinitions="190,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
           <TextBlock Text="マスター出力（スピーカー）" VerticalAlignment="Center" />
           <ComboBox x:Name="MasterCombo" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding MasterChoices}" SelectedItem="{Binding SelectedMaster}"
@@ -42,6 +43,36 @@
         <TextBlock Classes="dim" TextWrapping="Wrap"
                    Text="ヘッドホン出力には、マスターと別の装置（USB オーディオなど）を選びます。低遅延（排他モード）はマスター出力だけに使い、Windows でだけ選べます。" />
       </StackPanel>
+      <!-- 「ライブラリ」のページ（v0.5） -->
+      <Panel Grid.Column="1" IsVisible="{Binding IsLibraryPage}">
+        <Grid x:Name="LibraryPage" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8"
+              DataContext="{Binding LibraryFolders}" x:DataType="lib:LibraryFoldersViewModel">
+          <TextBlock Text="ライブラリのフォルダ（下のフォルダまで曲を取り込みます）" />
+          <ListBox x:Name="FolderList" Grid.Row="1" ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedFolder}"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="ライブラリのフォルダ" />
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6">
+            <Button x:Name="AddFolderButton" Content="フォルダを加える" Command="{Binding AddCommand}" />
+            <Button x:Name="RemoveFolderButton" Content="外す" Command="{Binding RemoveCommand}" />
+          </StackPanel>
+          <TextBlock Grid.Row="3" Classes="dim" TextWrapping="Wrap"
+                     Text="保存すると、フォルダを調べ直します。外したフォルダの曲はライブラリに残ります（曲ファイルは消えません）。" />
+        </Grid>
+      </Panel>
+      <!-- 「更新」のページ（更新の系統・自動確認・不具合の送信） -->
+      <StackPanel x:Name="UpdatePage" Grid.Column="1" Spacing="10" IsVisible="{Binding IsUpdatePage}">
+        <TextBlock x:Name="VersionText" Text="{Binding VersionText}" />
+        <Grid ColumnDefinitions="190,*" RowSpacing="10">
+          <TextBlock Text="受け取る更新" VerticalAlignment="Center" />
+          <ComboBox x:Name="ChannelCombo" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ChannelChoices}" SelectedItem="{Binding SelectedChannel}"
+                    AutomationProperties.Name="受け取る更新" />
+        </Grid>
+        <CheckBox x:Name="AutoCheckBox" Content="起動したときに自動で更新を確認する" IsChecked="{Binding AutoCheckUpdates}" />
+        <CheckBox x:Name="SendReportsBox" Content="不具合の情報を作成者へ送る（ユーザー名・PC 名・ファイルの場所は送りません）" IsChecked="{Binding SendCrashReports}" />
+        <TextBlock Classes="dim" TextWrapping="Wrap"
+                   Text="更新は裏でダウンロードし、終了したときに入れ替えます。演奏中に再起動することはありません。開発者版から安定版に戻した場合は、次の安定版が出たときにそちらへ移ります。" />
+      </StackPanel>
+      <TextBlock x:Name="PreparingPage" Grid.Column="1" Classes="preparing" IsVisible="{Binding IsPreparingPage}"
+                 Text="このページは準備中です（各機能の版で使えるようになります）" />
     </Grid>
     <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="16,0,16,14">
       <Button x:Name="CancelButton" Content="キャンセル" IsCancel="True" />

@@ -10,12 +10,20 @@
     <RootNamespace>Dj1.App</RootNamespace>
     <AssemblyName>Dj1</AssemblyName>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
     <DefineConstants>$(DefineConstants);WINDOWS_PLATFORM</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Velopack" />
+    <PackageReference Include="Sentry" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- ウィンドウのアイコン -->
+    <AvaloniaResource Include="Assets\app.ico" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Dj1.ViewModels\Dj1.ViewModels.csproj" />
