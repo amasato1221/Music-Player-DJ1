@@ -15,8 +15,8 @@ public enum OutputTarget
 }
 
 /// <summary>
-/// DJ エンジン（詳細設計書 3章）。v0.1 では、マスターとヘッドホンの 2 つの出口（バス）と、音の確認用のテスト音だけを持つ。
-/// デッキ・チャンネル・クロスフェーダーは v0.2 以降でこのバスの手前に足す。
+/// DJ エンジン（詳細設計書 3章）。マスターとヘッドホンの 2 つの出口（バス）に、ミキサー（v0.4）と音の確認用のテスト音をつなぐ。
+/// デッキはミキサーのチャンネルの <see cref="ChannelStrip.Source"/> へつなぐ。
 /// </summary>
 public sealed class DjEngine
 {
@@ -25,6 +25,17 @@ public sealed class DjEngine
 
     private readonly MixingSampleProvider _master = new(MixFormat) { ReadFully = true };
     private readonly MixingSampleProvider _cue = new(MixFormat) { ReadFully = true };
+
+    /// <summary>作成する（ミキサーを 2 つの出口につなぐ）。</summary>
+    public DjEngine()
+    {
+        Mixer = new DjMixer();
+        _master.AddMixerInput(Mixer.MasterOutput);
+        _cue.AddMixerInput(Mixer.CueOutput);
+    }
+
+    /// <summary>ミキサー（チャンネル 1〜4・クロスフェーダー・マスター・試聴）</summary>
+    public DjMixer Mixer { get; }
 
     /// <summary>マスターの出口（出力装置へ渡す。何も鳴っていなくても無音を返し続ける）</summary>
     public ISampleProvider MasterBus => _master;
@@ -43,9 +54,9 @@ public sealed class DjEngine
         return tone;
     }
 
-    /// <summary>今その出口で鳴っている音の数（確認用）</summary>
+    /// <summary>今その出口で鳴っているテスト音の数（確認用。常につながっているミキサーは数えない）</summary>
     /// <param name="target">出口</param>
-    public int ActiveInputCount(OutputTarget target) => Bus(target).MixerInputs.Count();
+    public int ActiveInputCount(OutputTarget target) => Bus(target).MixerInputs.Count() - 1;
 
     private MixingSampleProvider Bus(OutputTarget target) => target == OutputTarget.Master ? _master : _cue;
 }

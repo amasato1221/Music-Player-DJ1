@@ -1,12 +1,13 @@
 using System.Globalization;
 using Dj1.Core.Settings;
+using Dj1.Engine.Mixing;
 using MusicSoftware.Core.ViewModels;
 
 namespace Dj1.ViewModels;
 
 /// <summary>
-/// メイン画面（W-01）の中身。v0.1 では上部バー（2/4 デッキ・画面の並び・FX・時刻・出力の状態）と、
-/// デッキ・ミキサーの枠の表示を受け持つ。
+/// メイン画面（W-01）の中身。上部バー（2/4 デッキ・画面の並び・FX・時刻・出力の状態）と、
+/// デッキの枠・ミキサー（v0.4）の表示を受け持つ。
 /// </summary>
 public sealed class MainViewModel : ObservableObject
 {
@@ -23,14 +24,17 @@ public sealed class MainViewModel : ObservableObject
     /// <param name="settings">設定（2/4 デッキと並びを読み、変えたら書く）</param>
     /// <param name="save">設定を保存する処理</param>
     /// <param name="time">時刻</param>
-    public MainViewModel(Dj1Settings settings, Action<Dj1Settings> save, TimeProvider time)
+    /// <param name="mixer">エンジンのミキサー（省略時は音を出さない単独のミキサーを作る。画面の確認用）</param>
+    public MainViewModel(Dj1Settings settings, Action<Dj1Settings> save, TimeProvider time, DjMixer? mixer = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _save = save ?? throw new ArgumentNullException(nameof(save));
         _time = time ?? throw new ArgumentNullException(nameof(time));
         Decks = [new DeckSlotViewModel(1), new DeckSlotViewModel(2), new DeckSlotViewModel(3), new DeckSlotViewModel(4)];
+        Mixer = new MixerViewModel(mixer ?? new DjMixer());
         _deckCount = settings.Deck.Count;
         _layout = settings.Display.Layout;
+        Mixer.ShowKnobs = _layout != ScreenLayout.Library;
         UpdateDeckVisibility();
 
         SetTwoDecksCommand = new RelayCommand(() => DeckCount = DeckCount.Two);
@@ -67,6 +71,9 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>デッキ 4</summary>
     public DeckSlotViewModel Deck4 => Decks[3];
 
+    /// <summary>ミキサー欄</summary>
+    public MixerViewModel Mixer { get; }
+
     /// <summary>表示するデッキの数</summary>
     public DeckCount DeckCount
     {
@@ -101,6 +108,7 @@ public sealed class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsStandardLayout));
                 OnPropertyChanged(nameof(IsWaveformLayout));
                 OnPropertyChanged(nameof(IsLibraryLayout));
+                Mixer.ShowKnobs = value != ScreenLayout.Library;
                 _settings.Display.Layout = value;
                 _save(_settings);
             }
@@ -189,5 +197,7 @@ public sealed class MainViewModel : ObservableObject
         {
             deck.IsVisible = deck.Number <= (int)DeckCount;
         }
+
+        Mixer.ApplyDeckCount((int)DeckCount);
     }
 }
