@@ -66,7 +66,7 @@ public sealed class AppHost : IDisposable
     public MainViewModel Start()
     {
         _settings = _settingsService.Load();
-        Main = new MainViewModel(_settings, _settingsService.Save, _options.Time);
+        Main = new MainViewModel(_settings, _settingsService.Save, _options.Time, Engine.Mixer);
         Main.SetAppVersion(_options.AppVersion);
         Main.SettingsRequested += async (_, _) => await OpenSettingsAsync();
         Main.HelpRequested += async (_, _) => await OpenHelpAsync();
@@ -234,6 +234,8 @@ public sealed class AppHost : IDisposable
     /// <summary>出力を開き、上部バーの表示を変える。開けなくてもアプリは止めない（詳細設計書 10章）。</summary>
     private void ApplyOutput(AudioSettings audio)
     {
+        // 試聴の遅れの上限は出力のバッファ 4 回分（短すぎると途切れるため最低 60ms）
+        Engine.Mixer.CueLatencyMs = Math.Max(DjMixer.DefaultCueLatencyMs, audio.BufferMs * 4);
         try
         {
             Output.Apply(audio);

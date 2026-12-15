@@ -37,3 +37,32 @@ public class DjEngineTests
         Assert.Equal(0, engine.ActiveInputCount(target));
     }
 }
+
+/// <summary>エンジンとミキサーのつながり（ミキサー テスト仕様書 T-M51〜M52）。</summary>
+public class DjEngineMixerTests
+{
+    [Fact]
+    public void ミキサーの音がマスターの出口に出る()
+    {
+        var engine = new DjEngine();
+        engine.Mixer.Channels[0].Source = new Dj1.Engine.Tests.Mixing.ConstantSource(0.25f);
+        var buf = new float[8];
+        engine.MasterBus.Read(buf);
+        Assert.All(buf, v => Assert.Equal(0.25f, v, 5));
+        Assert.Equal(0, engine.ActiveInputCount(OutputTarget.Master));
+    }
+
+    [Fact]
+    public void 試聴の音がヘッドホンの出口に出る()
+    {
+        var engine = new DjEngine();
+        engine.Mixer.Channels[1].Source = new Dj1.Engine.Tests.Mixing.ConstantSource(0.25f);
+        engine.Mixer.Channels[1].CueOn = true;
+        engine.Mixer.HeadphoneVolume = 1f;
+        engine.MasterBus.Read(new float[8]);
+        var buf = new float[8];
+        engine.CueBus.Read(buf);
+        Assert.All(buf, v => Assert.Equal(0.25f, v, 5));
+        Assert.Equal(0, engine.ActiveInputCount(OutputTarget.Cue));
+    }
+}

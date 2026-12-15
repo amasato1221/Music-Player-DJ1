@@ -426,3 +426,45 @@ public class AppHostTests
         Assert.Equal("最新版を使用しています", shown.UpdateStatus);
     }
 }
+
+/// <summary>組み立てとミキサー（ミキサー テスト仕様書 T-MA09〜MA10）。</summary>
+public class AppHostMixerTests
+{
+    private readonly FakeOutputDevice _master = new();
+    private readonly FakeOutputDevice _cue = new();
+    private readonly MemorySettingsStore _store = new();
+
+    private AppHost Create() => new(new AppHostOptions
+    {
+        MasterDevice = _master,
+        CueDevice = _cue,
+        Settings = _store,
+        Logger = new ListLogger(),
+        Time = new FixedTime(DateTimeOffset.UnixEpoch),
+        Dialogs = new FakeDialogs(),
+        CreateUpdateClient = _ => new FakeUpdateClient(),
+        RequestShutdown = () => { },
+    });
+
+    [Fact]
+    public void メイン画面のミキサーはエンジンのミキサーを動かす()
+    {
+        using var host = Create();
+        var main = host.Start();
+        main.Mixer.Channel1.Volume = 0.25;
+        Assert.Equal(0.25f, host.Engine.Mixer.Channels[0].Volume);
+    }
+
+    [Theory]
+    [InlineData(10, 60)]
+    [InlineData(15, 60)]
+    [InlineData(20, 80)]
+    [InlineData(50, 200)]
+    public void 試聴の遅れの上限は出力のバッファの4回分で最低60ミリ秒(int bufferMs, int expected)
+    {
+        _store.Sections[Dj1SettingsService.AudioSection] = new AudioSettings { BufferMs = bufferMs };
+        using var host = Create();
+        host.Start();
+        Assert.Equal(expected, host.Engine.Mixer.CueLatencyMs);
+    }
+}
