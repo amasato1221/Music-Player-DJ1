@@ -11,6 +11,8 @@
     <PackageVersion Include="Avalonia.Headless" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Skia" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+    <!-- ライブラリのタグ・ジャケットの読み取り（P1 と同じ版数） -->
+    <PackageVersion Include="TagLibSharp" Version="2.3.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
