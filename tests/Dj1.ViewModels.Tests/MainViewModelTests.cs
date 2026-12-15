@@ -1,5 +1,7 @@
 using Dj1.Core.Settings;
+using Dj1.Engine.Decks;
 using Dj1.Tests.Shared;
+using MusicSoftware.Audio.Platform;
 using MusicSoftware.Core.Update;
 
 namespace Dj1.ViewModels.Tests;
@@ -166,17 +168,26 @@ public class MainViewModelTests
         Assert.Throws<ArgumentNullException>(() => new MainViewModel(_settings, _saved.Add, null!));
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(5)]
-    public void デッキ番号は1から4(int number) => Assert.Throws<ArgumentOutOfRangeException>(() => new DeckSlotViewModel(number));
+    [Fact]
+    public void デッキは4台渡す()
+    {
+        var decks = Enumerable.Range(1, 3).Select(n => new DeckPlayer(n, new PlatformTrackDecoder(BasicAudioFileReaders.Instance))).ToArray();
+        Assert.Throws<ArgumentException>(() => new MainViewModel(_settings, _saved.Add, _time, null, decks));
+    }
 
     [Fact]
-    public void デッキの枠の表示名()
+    public void デッキはエンジンのデッキと同じ順に並びファイル選択の画面を使う()
     {
-        var deck = new DeckSlotViewModel(3);
-        Assert.Equal("デッキ 3", deck.Title);
-        Assert.Equal("デッキ 3（準備中）", deck.AccessibleName);
+        var decks = Enumerable.Range(1, 4).Select(n => new DeckPlayer(n, new PlatformTrackDecoder(BasicAudioFileReaders.Instance))).ToArray();
+        var vm = new MainViewModel(_settings, _saved.Add, _time, null, decks);
+        Assert.Equal(decks, vm.Decks.Select(d => d.Deck));
+        Assert.Null(vm.FilePicker);
+        vm.RefreshDecks();
+        Assert.All(vm.Decks, d => Assert.Equal(DeckSlotViewModel.NoTrackText, d.TrackTitle));
+
+        // 引数を省くと単独のデッキを作る
+        var alone = new MainViewModel(_settings, _saved.Add, _time);
+        Assert.Equal([1, 2, 3, 4], alone.Decks.Select(d => d.Number));
     }
 
     [Theory]
@@ -272,5 +283,34 @@ public class MainViewModelTests
         Assert.Null(vm.NoticeText);
         Assert.False(vm.HasNoticeText);
         Assert.Equal(2, changed.Count(n => n == nameof(MainViewModel.HasNoticeText)));
+    }
+
+    [Fact]
+    public async Task デッキが鳴っている間は演奏中()
+    {
+        var decks = Enumerable.Range(1, 4).Select(n => new DeckPlayer(n, new StubDecoder())).ToArray();
+        var vm = new MainViewModel(_settings, _saved.Add, _time, null, decks);
+        await decks[1].LoadAsync("a.wav");
+        decks[1].Read(new float[96]);
+        vm.RefreshDecks();
+        Assert.False(vm.IsPerforming);
+        decks[1].PlayPause();
+        decks[1].Read(new float[96]);
+        vm.RefreshDecks();
+        Assert.True(vm.IsPerforming);
+        decks[1].PlayPause();
+        decks[1].CueDown();
+        decks[1].Read(new float[96]);
+        vm.RefreshDecks();
+        Assert.True(vm.IsPerforming);
+        decks[1].CueUp();
+        decks[1].Read(new float[96]);
+        vm.RefreshDecks();
+        Assert.False(vm.IsPerforming);
+
+        // デッキが止まったままなら、ほかの理由で演奏中にした分は消さない
+        vm.IsPerforming = true;
+        vm.RefreshDecks();
+        Assert.True(vm.IsPerforming);
     }
 }

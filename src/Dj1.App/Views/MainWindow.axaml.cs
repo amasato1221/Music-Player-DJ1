@@ -1,13 +1,17 @@
+using System.Diagnostics.CodeAnalysis;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Dj1.ViewModels;
+using MusicSoftware.Shared.Avalonia.Input;
 
 namespace Dj1.App.Views;
 
 /// <summary>メイン画面（W-01）。</summary>
-public sealed partial class MainWindow : Window
+public sealed partial class MainWindow : Window, IAudioFilePicker
 {
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _meters = new() { Interval = TimeSpan.FromSeconds(1.0 / 60) };
@@ -21,6 +25,44 @@ public sealed partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         _clock.Tick += (_, _) => OnClockTick();
         _meters.Tick += (_, _) => OnMeterTick();
+
+        // デッキの欄へファイルを落とすと、そのデッキに読み込む（F-11）
+        AddHandler(DragDrop.DragOverEvent, OnDeckDragOver);
+        AddHandler(DragDrop.DropEvent, OnDeckDrop);
+    }
+
+    /// <summary>曲のファイルの絞り込み</summary>
+    internal static readonly FilePickerFileType[] AudioFileTypes =
+    [
+        new("音声ファイル") { Patterns = ["*.mp3", "*.wav", "*.aif", "*.aiff", "*.flac", "*.m4a", "*.aac", "*.ogg", "*.wma"] },
+        new("すべてのファイル") { Patterns = ["*"] },
+    ];
+
+    /// <inheritdoc />
+    [ExcludeFromCodeCoverage(Justification = "OS のファイル選択の画面を出す。ヘッドレスでは出せない")]
+    public async Task<string?> PickAudioFileAsync(string title)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter = AudioFileTypes,
+        });
+        return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+    }
+
+    /// <summary>落とされた先のデッキ（デッキの欄の中でなければ null）</summary>
+    internal static DeckSlotViewModel? DeckAt(object? source) =>
+        (source as StyledElement)?.DataContext as DeckSlotViewModel;
+
+    /// <inheritdoc />
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (DataContext is MainViewModel vm)
+        {
+            vm.FilePicker = this;
+        }
     }
 
     /// <inheritdoc />
@@ -45,8 +87,35 @@ public sealed partial class MainWindow : Window
     /// <summary>メーターが動いているか（確認用）</summary>
     internal bool IsMeterRunning => _meters.IsEnabled;
 
-    /// <summary>60 回/秒でミキサーのメーターを進める。</summary>
-    internal void OnMeterTick() => (DataContext as MainViewModel)?.Mixer.RefreshMeters();
+    /// <summary>60 回/秒でミキサーのメーターとデッキの表示を進める。</summary>
+    internal void OnMeterTick()
+    {
+        if (DataContext is MainViewModel vm)
+        {
+            vm.Mixer.RefreshMeters();
+            vm.RefreshDecks();
+        }
+    }
+
+    private static void OnDeckDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = DropEffectsFor(e.Source, e.DataTransfer);
+        e.Handled = true;
+    }
+
+    /// <summary>落とせるか（デッキの欄の上にファイルを持ってきたときだけコピー）。</summary>
+    internal static DragDropEffects DropEffectsFor(object? source, IDataTransfer data) =>
+        DeckAt(source) is not null ? FileDrop.EffectsFor(data) : DragDropEffects.None;
+
+    private async void OnDeckDrop(object? sender, DragEventArgs e)
+    {
+        var files = FileDrop.GetPaths(e.DataTransfer);
+        if (DeckAt(e.Source) is { } deck && files.Count > 0)
+        {
+            e.Handled = true;
+            await deck.LoadFileAsync(files[0]);
+        }
+    }
 
     /// <summary>1 秒ごとに時刻の表示を進める。</summary>
     internal void OnClockTick() => (DataContext as MainViewModel)?.Tick();

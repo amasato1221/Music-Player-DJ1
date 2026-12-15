@@ -1,8 +1,10 @@
 using System.Globalization;
 using Dj1.Core.Settings;
 using Dj1.Core.Update;
+using Dj1.Engine.Decks;
 using Dj1.Engine.Mixing;
 using Dj1.ViewModels.Library;
+using MusicSoftware.Audio.Platform;
 using MusicSoftware.Core.Update;
 using MusicSoftware.Core.ViewModels;
 
@@ -17,6 +19,7 @@ public sealed class MainViewModel : ObservableObject
     private readonly Dj1Settings _settings;
     private readonly Action<Dj1Settings> _save;
     private readonly TimeProvider _time;
+    private bool _decksSounding;
     private DeckCount _deckCount;
     private ScreenLayout _layout;
     private bool _isFxOpen;
@@ -34,12 +37,19 @@ public sealed class MainViewModel : ObservableObject
     /// <param name="save">設定を保存する処理</param>
     /// <param name="time">時刻</param>
     /// <param name="mixer">エンジンのミキサー（省略時は音を出さない単独のミキサーを作る。画面の確認用）</param>
-    public MainViewModel(Dj1Settings settings, Action<Dj1Settings> save, TimeProvider time, DjMixer? mixer = null)
+    /// <param name="decks">エンジンのデッキ 1〜4（省略時は WAV・AIFF だけ読む単独のデッキを作る。画面の確認用）</param>
+    public MainViewModel(Dj1Settings settings, Action<Dj1Settings> save, TimeProvider time, DjMixer? mixer = null, IReadOnlyList<DeckPlayer>? decks = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _save = save ?? throw new ArgumentNullException(nameof(save));
         _time = time ?? throw new ArgumentNullException(nameof(time));
-        Decks = [new DeckSlotViewModel(1), new DeckSlotViewModel(2), new DeckSlotViewModel(3), new DeckSlotViewModel(4)];
+        decks ??= [.. Enumerable.Range(1, 4).Select(n => new DeckPlayer(n, new PlatformTrackDecoder(BasicAudioFileReaders.Instance)))];
+        if (decks.Count != 4)
+        {
+            throw new ArgumentException("デッキは 4 台渡してください。", nameof(decks));
+        }
+
+        Decks = [.. decks.Select(d => new DeckSlotViewModel(d, settings.Deck, time, () => FilePicker))];
         Mixer = new MixerViewModel(mixer ?? new DjMixer());
         _deckCount = settings.Deck.Count;
         _layout = settings.Display.Layout;
@@ -111,8 +121,8 @@ public sealed class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 演奏中か（いずれかのデッキが再生中・録音中）。演奏中は「再起動して更新」を押せない（基本設計書 8章）。
-    /// v0.1 ではデッキがないので常に false。デッキ再生（v0.2）が書き換える。
+    /// 演奏中か（いずれかのデッキが再生中・CUE で鳴らしている間、録音中）。演奏中は「再起動して更新」を押せない（基本設計書 8章）。
+    /// デッキの分は <see cref="RefreshDecks"/> が書き換える（録音は v0.7 で足す）。
     /// </summary>
     public bool IsPerforming
     {
@@ -144,6 +154,8 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>お知らせがあるか</summary>
     public bool HasNoticeText => NoticeText is not null;
+    /// <summary>曲のファイルを選ぶ画面（メイン画面が開いたときに入れる）</summary>
+    public IAudioFilePicker? FilePicker { get; set; }
 
     /// <summary>デッキ 1〜4 の枠（並びは番号順。画面では左に 1・3、右に 2・4）</summary>
     public IReadOnlyList<DeckSlotViewModel> Decks { get; }
@@ -234,11 +246,31 @@ public sealed class MainViewModel : ObservableObject
         private set => SetProperty(ref _outputText, value);
     }
 
-    /// <summary>ライブラリ（画面 5。起動の組み立てで入れる。まだなら null）</summary>
+    /// <summary>
+    /// ライブラリ（画面 5。起動の組み立てで入れる。まだなら null）。
+    /// 入れるとライブラリの「デッキへ読み込み」を、その番号のデッキの読み込みにつなぐ（外すと切る）。
+    /// </summary>
     public LibraryViewModel? Library
     {
         get => _library;
-        set => SetProperty(ref _library, value);
+        set
+        {
+            LibraryViewModel? old = _library;
+            if (!SetProperty(ref _library, value))
+            {
+                return;
+            }
+
+            if (old is not null)
+            {
+                old.LoadToDeckRequested -= OnLoadToDeckRequested;
+            }
+
+            if (value is not null)
+            {
+                value.LoadToDeckRequested += OnLoadToDeckRequested;
+            }
+        }
     }
 
     /// <summary>2 デッキにする</summary>
@@ -267,6 +299,26 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>お知らせを閉じる</summary>
     public RelayCommand DismissNoticeCommand { get; }
+    /// <summary>ライブラリの「デッキへ読み込み」（番号は 1〜4。ライブラリ側で確かめ済み）</summary>
+    private void OnLoadToDeckRequested(object? sender, LoadToDeckEventArgs e) =>
+        _ = Decks[e.Deck - 1].LoadFileAsync(e.Track.Path, e.Track.Title, e.Track.Artist);
+
+    /// <summary>デッキの表示を読み直す（画面が 60 回/秒で呼ぶ）。</summary>
+    public void RefreshDecks()
+    {
+        foreach (var deck in Decks)
+        {
+            deck.Refresh();
+        }
+
+        // デッキが鳴り始めた・全部止まったときだけ書き換える（録音など、ほかの理由で演奏中にした分は消さない）
+        bool sounding = Decks.Any(d => d.IsPlaying || d.IsCuePreview);
+        if (sounding != _decksSounding)
+        {
+            _decksSounding = sounding;
+            IsPerforming = sounding;
+        }
+    }
 
     /// <summary>時刻の表示を今の時刻にする（画面が定期的に呼ぶ）。</summary>
     public void Tick() => ClockText = _time.GetLocalNow().ToString("HH:mm", CultureInfo.InvariantCulture);

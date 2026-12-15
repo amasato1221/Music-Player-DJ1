@@ -26,10 +26,13 @@ public class AppHostTests
     private int _shutdowns;
     private bool _postNow = true;
 
+    private Dj1.Engine.Decks.ITrackDecoder? _decoder;
+
     private AppHost Create() => new(new AppHostOptions
     {
         MasterDevice = _master,
         CueDevice = _cue,
+        TrackDecoder = _decoder,
         Settings = _store,
         Logger = _log,
         Time = _time,
@@ -424,6 +427,34 @@ public class AppHostTests
         Assert.Equal(AppHost.NotCheckedText, shown.UpdateStatus);
         await shown.CheckForUpdateAsync();
         Assert.Equal("最新版を使用しています", shown.UpdateStatus);
+    }
+
+    [Fact]
+    public async Task デッキはエンジンのデッキにつながり渡した読み込みを使う()
+    {
+        var decoder = new CountingDecoder();
+        _decoder = decoder;
+        using var host = Create();
+        var main = host.Start();
+        Assert.Equal(host.Engine.Decks, main.Decks.Select(d => d.Deck));
+        Assert.Equal(Dj1.Engine.Decks.LoadStatus.Loaded, (await host.Engine.Decks[0].LoadAsync("a.wav")).Status);
+        Assert.Equal(1, decoder.Count);
+
+        // 省いたときも 4 台つながる
+        _decoder = null;
+        using var basic = Create();
+        Assert.Equal(basic.Engine.Decks, basic.Start().Decks.Select(d => d.Deck));
+    }
+
+    private sealed class CountingDecoder : Dj1.Engine.Decks.ITrackDecoder
+    {
+        public int Count { get; private set; }
+
+        public Dj1.Engine.Decks.TrackAudio Decode(string path, CancellationToken cancellationToken)
+        {
+            Count++;
+            return Dj1.Engine.Decks.TrackAudio.FromSamples(new float[96]);
+        }
     }
 }
 
