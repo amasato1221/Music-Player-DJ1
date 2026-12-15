@@ -2,6 +2,7 @@ using System.Globalization;
 using Dj1.Core.Settings;
 using Dj1.Core.Update;
 using Dj1.Engine.Mixing;
+using Dj1.ViewModels.Library;
 using MusicSoftware.Core.Update;
 using MusicSoftware.Core.ViewModels;
 
@@ -21,6 +22,7 @@ public sealed class MainViewModel : ObservableObject
     private bool _isFxOpen;
     private string _clockText = string.Empty;
     private string _outputText = string.Empty;
+    private LibraryViewModel? _library;
     private string _windowTitle = Dj1UpdateFeeds.WindowTitle(null);
     private string _updateText = string.Empty;
     private bool _isUpdateReady;
@@ -230,6 +232,13 @@ public sealed class MainViewModel : ObservableObject
     {
         get => _outputText;
         private set => SetProperty(ref _outputText, value);
+    }
+
+    /// <summary>ライブラリ（画面 5。起動の組み立てで入れる。まだなら null）</summary>
+    public LibraryViewModel? Library
+    {
+        get => _library;
+        set => SetProperty(ref _library, value);
     }
 
     /// <summary>2 デッキにする</summary>

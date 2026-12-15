@@ -1,11 +1,12 @@
 <!--
   メイン画面（W-01）。上から 上部バー・FX の帯・拡大波形・デッキとミキサー・ライブラリ（基本設計書 7章、モック docs/mock/index.html）。
-  中身は各版で入れる（v0.4 でミキサー）。横スクロールは出さない（最小 1280×720）。
+  中身は各版で入れる（v0.4 でミキサー、v0.5 でライブラリの LibraryView）。横スクロールは出さない（最小 1280×720）。
 -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Dj1.ViewModels"
         xmlns:c="using:Dj1.App.Converters"
+        xmlns:v="using:Dj1.App.Views"
         xmlns:sc="using:MusicSoftware.Shared.Avalonia.Controls"
         x:Class="Dj1.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
@@ -210,13 +211,13 @@
       </UniformGrid>
     </Grid>
 
-    <!-- 5. ライブラリ -->
-    <Grid Grid.Row="4" ColumnDefinitions="210,*" ColumnSpacing="4">
-      <Border x:Name="LibraryTree" Classes="panel">
-        <TextBlock Classes="preparing" Text="プレイリスト（準備中）" />
-      </Border>
-      <Border Grid.Column="1" x:Name="LibraryList" Classes="panel">
-        <TextBlock Classes="preparing" Text="曲一覧（準備中。v0.5 で使えるようになります）" />
+    <!-- 5. ライブラリ（v0.5。中身は LibraryView） -->
+    <Grid Grid.Row="4">
+      <Panel IsVisible="{Binding Library, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <v:LibraryView x:Name="LibraryPanel" DataContext="{Binding Library}" />
+      </Panel>
+      <Border x:Name="LibraryLoading" Classes="panel" IsVisible="{Binding Library, Converter={x:Static ObjectConverters.IsNull}}">
+        <TextBlock Classes="preparing" Text="ライブラリを読み込んでいます…" />
       </Border>
     </Grid>
   </Grid>

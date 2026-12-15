@@ -1,6 +1,7 @@
 using Dj1.Core.Settings;
 using Dj1.Engine.Mixing;
 using Dj1.Engine.Output;
+using Dj1.ViewModels.Library;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.Update;
@@ -27,7 +28,7 @@ public sealed record SettingsPage(string Name, bool IsAvailable)
 }
 
 /// <summary>
-/// 設定画面（W-02）の中身。v0.1 では「音声出力」と「更新」のページだけ使える。
+/// 設定画面（W-02）の中身。「音声出力」「更新」と、「ライブラリ」（LibraryFolders を入れたとき）のページが使える。
 /// </summary>
 public sealed class SettingsViewModel : ObservableObject
 {
@@ -39,6 +40,9 @@ public sealed class SettingsViewModel : ObservableObject
 
     /// <summary>「音声出力」のページの番号</summary>
     public const int AudioPageIndex = 0;
+
+    /// <summary>「ライブラリ」のページの番号</summary>
+    public const int LibraryPageIndex = 4;
 
     /// <summary>「更新」のページの番号</summary>
     public const int UpdatePageIndex = 5;
@@ -55,6 +59,7 @@ public sealed class SettingsViewModel : ObservableObject
     private UpdateChannelChoice _selectedChannel;
     private bool _autoCheckUpdates;
     private bool _sendCrashReports;
+    private IReadOnlyList<SettingsPage>? _pages;
 
     /// <summary>作成する。</summary>
     /// <param name="current">今の音声出力の設定</param>
@@ -98,14 +103,17 @@ public sealed class SettingsViewModel : ObservableObject
         UpdateCueWarning();
     }
 
-    /// <summary>左のページ一覧（基本設計書 W-02 の 6 ページ）</summary>
-    public IReadOnlyList<SettingsPage> Pages { get; } =
+    /// <summary>ライブラリのフォルダのページの中身（null ならライブラリのページは「準備中」）</summary>
+    public LibraryFoldersViewModel? LibraryFolders { get; init; }
+
+    /// <summary>左のページ一覧（基本設計書 W-02 の 6 ページ。LibraryFolders を入れた後で作る）</summary>
+    public IReadOnlyList<SettingsPage> Pages => _pages ??=
     [
         new("音声出力", true),
         new("デッキ", false),
         new("解析", false),
         new("表示", false),
-        new("ライブラリ", false),
+        new("ライブラリ", LibraryFolders is not null),
         new("更新", true),
     ];
 
@@ -120,6 +128,7 @@ public sealed class SettingsViewModel : ObservableObject
             if (SetProperty(ref _selectedPageIndex, index))
             {
                 OnPropertyChanged(nameof(IsAudioPage));
+                OnPropertyChanged(nameof(IsLibraryPage));
                 OnPropertyChanged(nameof(IsUpdatePage));
                 OnPropertyChanged(nameof(IsPreparingPage));
             }
@@ -128,6 +137,9 @@ public sealed class SettingsViewModel : ObservableObject
 
     /// <summary>「音声出力」のページを出しているか</summary>
     public bool IsAudioPage => SelectedPageIndex == AudioPageIndex;
+
+    /// <summary>「ライブラリ」のページを出しているか（使えるときだけ）</summary>
+    public bool IsLibraryPage => SelectedPageIndex == LibraryPageIndex && Pages[LibraryPageIndex].IsAvailable;
 
     /// <summary>「更新」のページを出しているか</summary>
     public bool IsUpdatePage => SelectedPageIndex == UpdatePageIndex;

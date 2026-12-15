@@ -1,0 +1,663 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Dj1.Library;
+using Dj1.Library.Models;
+using Dj1.Library.Playlists;
+using Dj1.Library.Query;
+using Dj1.Library.Scanning;
+using MusicSoftware.Core.ViewModels;
+
+namespace Dj1.ViewModels.Library;
+
+/// <summary>並べ替えの選択肢（曲一覧の見出し）。</summary>
+/// <param name="Field">列（null は元の並び＝全曲は追加日の新しい順、プレイリストは並べた順、履歴は再生した順）</param>
+/// <param name="Name">表示名</param>
+public sealed record SortChoice(TrackSortField? Field, string Name)
+{
+    /// <inheritdoc />
+    public override string ToString() => Name;
+}
+
+/// <summary>
+/// ライブラリ（画面 5、F-41〜43・F-46）の中身。左のツリー（全曲・プレイリスト・履歴）、右の曲一覧、上の検索欄。
+/// 試聴・デッキへの読み込みは受け口（イベント）だけで、つなぐのはデッキ側（2026-12-15 本人了承）。
+/// </summary>
+public sealed class LibraryViewModel : ObservableObject
+{
+    /// <summary>「全曲」の表示名</summary>
+    public const string AllTracksName = "全曲";
+
+    /// <summary>「プレイリスト」の表示名</summary>
+    public const string PlaylistsName = "プレイリスト";
+
+    /// <summary>「履歴」の表示名</summary>
+    public const string HistoryName = "履歴";
+
+    /// <summary>フォルダが未登録のときの案内</summary>
+    public const string NoFolderText = "ライブラリのフォルダが未登録です（設定 → ライブラリ で登録してください）";
+
+    private readonly MusicLibrary _library;
+    private readonly Func<IReadOnlyList<string>> _folders;
+    private readonly ILibraryDialogs _dialogs;
+    private readonly Action<Action> _post;
+    private readonly TimeProvider _time;
+    private LibraryNodeViewModel? _selectedNode;
+    private TrackRowViewModel? _selectedRow;
+    private string _searchText = string.Empty;
+    private SortChoice _selectedSort;
+    private bool _sortDescending;
+    private bool _isScanning;
+    private string _statusText = string.Empty;
+    private string _messageText = string.Empty;
+    private CancellationTokenSource? _scanCancel;
+
+    /// <summary>作成する。</summary>
+    /// <param name="library">ライブラリ</param>
+    /// <param name="folders">登録フォルダ（設定の「ライブラリのフォルダ」を返す）</param>
+    /// <param name="dialogs">小さな窓</param>
+    /// <param name="post">画面のスレッドで動かす処理（取り込みは裏で動くため）</param>
+    /// <param name="time">時刻（地域）</param>
+    public LibraryViewModel(MusicLibrary library, Func<IReadOnlyList<string>> folders, ILibraryDialogs dialogs, Action<Action> post, TimeProvider time)
+    {
+        _library = library ?? throw new ArgumentNullException(nameof(library));
+        _folders = folders ?? throw new ArgumentNullException(nameof(folders));
+        _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
+        _post = post ?? throw new ArgumentNullException(nameof(post));
+        _time = time ?? throw new ArgumentNullException(nameof(time));
+
+        SortChoices =
+        [
+            new(null, "元の並び"),
+            new(TrackSortField.Title, "曲名"),
+            new(TrackSortField.Artist, "アーティスト"),
+            new(TrackSortField.Album, "アルバム"),
+            new(TrackSortField.Bpm, "BPM"),
+            new(TrackSortField.Key, "キー"),
+            new(TrackSortField.Duration, "長さ"),
+            new(TrackSortField.Rating, "評価"),
+            new(TrackSortField.AddedAt, "追加日"),
+        ];
+        _selectedSort = SortChoices[0];
+
+        AllTracksNode = new LibraryNodeViewModel(LibraryNodeKind.AllTracks, AllTracksName);
+        PlaylistsNode = new LibraryNodeViewModel(LibraryNodeKind.PlaylistsRoot, PlaylistsName) { IsExpanded = true };
+        HistoryNode = new LibraryNodeViewModel(LibraryNodeKind.HistoryRoot, HistoryName);
+        Nodes = [AllTracksNode, PlaylistsNode, HistoryNode];
+
+        RescanCommand = new RelayCommand(() => _ = RescanAsync(), () => !IsScanning);
+        CancelScanCommand = new RelayCommand(() => _scanCancel?.Cancel(), () => IsScanning);
+        NewPlaylistCommand = new RelayCommand(() => _ = NewPlaylistAsync(isFolder: false));
+        NewFolderCommand = new RelayCommand(() => _ = NewPlaylistAsync(isFolder: true));
+        RenameCommand = new RelayCommand(() => _ = RenameSelectedAsync(), () => SelectedNode?.IsEditable == true);
+        DeleteCommand = new RelayCommand(() => _ = DeleteSelectedAsync(), () => SelectedNode?.IsEditable == true);
+        ImportPlaylistCommand = new RelayCommand(() => _ = ImportPlaylistAsync());
+        ExportPlaylistCommand = new RelayCommand(() => _ = ExportPlaylistAsync(), () => SelectedNode?.Kind == LibraryNodeKind.Playlist);
+        AddToPlaylistCommand = new RelayCommand(p => AddSelectedToPlaylist(p), p => SelectedRow is not null && p is int);
+        RemoveFromPlaylistCommand = new RelayCommand(RemoveSelectedFromPlaylist, () => CanEditPlaylistOrder);
+        MoveUpCommand = new RelayCommand(() => MoveSelected(-1), () => CanEditPlaylistOrder);
+        MoveDownCommand = new RelayCommand(() => MoveSelected(1), () => CanEditPlaylistOrder);
+        RemoveFromLibraryCommand = new RelayCommand(() => _ = RemoveSelectedFromLibraryAsync(), () => SelectedRow is not null);
+        SetRatingCommand = new RelayCommand(p => SetRating(p), p => SelectedRow is not null && ParseInt(p) is >= 0 and <= 5);
+        LoadToDeckCommand = new RelayCommand(
+            p => LoadToDeckRequested?.Invoke(this, new LoadToDeckEventArgs(SelectedRow!.Track, ParseInt(p)!.Value)),
+            p => SelectedRow is { IsMissing: false } && ParseInt(p) is >= 1 and <= 4);
+        PreviewCommand = new RelayCommand(() => PreviewRequested?.Invoke(this, SelectedRow!.Track), () => SelectedRow is { IsMissing: false });
+
+        _library.Tracks.Changed += (_, _) => _post(RefreshRows);
+        _library.Playlists.Changed += (_, _) => _post(RebuildTree);
+        _library.History.Changed += (_, _) => _post(RebuildTree);
+        RebuildTree();
+        SelectedNode = AllTracksNode;
+    }
+
+    /// <summary>曲をデッキへ読み込むよう求められたとき（デッキ側がつなぐ）</summary>
+    public event EventHandler<LoadToDeckEventArgs>? LoadToDeckRequested;
+
+    /// <summary>曲を試聴するよう求められたとき（ヘッドホンに流す。デッキ側がつなぐ）</summary>
+    public event EventHandler<LibraryTrack>? PreviewRequested;
+
+    /// <summary>ツリーの一番上の項目（全曲・プレイリスト・履歴）</summary>
+    public ObservableCollection<LibraryNodeViewModel> Nodes { get; }
+
+    /// <summary>「全曲」</summary>
+    public LibraryNodeViewModel AllTracksNode { get; }
+
+    /// <summary>「プレイリスト」</summary>
+    public LibraryNodeViewModel PlaylistsNode { get; }
+
+    /// <summary>「履歴」</summary>
+    public LibraryNodeViewModel HistoryNode { get; }
+
+    /// <summary>曲一覧</summary>
+    public ObservableCollection<TrackRowViewModel> Rows { get; } = [];
+
+    /// <summary>曲を加える先にできるプレイリスト（フォルダは除く。名前順）</summary>
+    public ObservableCollection<Playlist> PlaylistTargets { get; } = [];
+
+    /// <summary>並べ替えの選択肢</summary>
+    public IReadOnlyList<SortChoice> SortChoices { get; }
+
+    /// <summary>選んでいるツリーの項目</summary>
+    public LibraryNodeViewModel? SelectedNode
+    {
+        get => _selectedNode;
+        set
+        {
+            if (SetProperty(ref _selectedNode, value))
+            {
+                OnPropertyChanged(nameof(ListTitle));
+                RefreshRows();
+                RaiseCommandStates();
+            }
+        }
+    }
+
+    /// <summary>選んでいる曲</summary>
+    public TrackRowViewModel? SelectedRow
+    {
+        get => _selectedRow;
+        set
+        {
+            if (SetProperty(ref _selectedRow, value))
+            {
+                RaiseCommandStates();
+            }
+        }
+    }
+
+    /// <summary>検索語</summary>
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            if (SetProperty(ref _searchText, value ?? string.Empty))
+            {
+                RefreshRows();
+                RaiseCommandStates();
+            }
+        }
+    }
+
+    /// <summary>選んでいる並べ替え</summary>
+    public SortChoice SelectedSort
+    {
+        get => _selectedSort;
+        set
+        {
+            if (SetProperty(ref _selectedSort, value ?? SortChoices[0]))
+            {
+                RefreshRows();
+                RaiseCommandStates();
+            }
+        }
+    }
+
+    /// <summary>大きい順か</summary>
+    public bool SortDescending
+    {
+        get => _sortDescending;
+        set
+        {
+            if (SetProperty(ref _sortDescending, value))
+            {
+                RefreshRows();
+            }
+        }
+    }
+
+    /// <summary>フォルダを調べているか</summary>
+    public bool IsScanning
+    {
+        get => _isScanning;
+        private set
+        {
+            // 呼ぶのは始めと終わりの 1 回ずつなので、値は必ず変わる
+            _isScanning = value;
+            OnPropertyChanged();
+            RescanCommand.RaiseCanExecuteChanged();
+            CancelScanCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    /// <summary>曲一覧の題（選んでいる項目の名前）</summary>
+    public string ListTitle => SelectedNode?.Name ?? string.Empty;
+
+    /// <summary>曲数の表示（例「120 曲（見つからない 2 曲）」）</summary>
+    public string StatusText
+    {
+        get => _statusText;
+        private set => SetProperty(ref _statusText, value);
+    }
+
+    /// <summary>最後に行った操作の結果（取り込み・読み込みなど）</summary>
+    public string MessageText
+    {
+        get => _messageText;
+        private set => SetProperty(ref _messageText, value);
+    }
+
+    /// <summary>プレイリストの並びを変えられるか（プレイリストを選び、元の並びで検索なし、曲を選んでいる）</summary>
+    public bool CanEditPlaylistOrder =>
+        SelectedNode?.Kind == LibraryNodeKind.Playlist && SelectedSort.Field is null && SearchText.Trim().Length == 0 && SelectedRow?.PlaylistIndex is not null;
+
+    /// <summary>登録フォルダを調べ直す（裏で動く）</summary>
+    public RelayCommand RescanCommand { get; }
+
+    /// <summary>調べるのを止める</summary>
+    public RelayCommand CancelScanCommand { get; }
+
+    /// <summary>新しいプレイリスト（選んでいるフォルダの中、なければ一番上）</summary>
+    public RelayCommand NewPlaylistCommand { get; }
+
+    /// <summary>新しいフォルダ</summary>
+    public RelayCommand NewFolderCommand { get; }
+
+    /// <summary>選んでいるプレイリスト・フォルダの名前を変える</summary>
+    public RelayCommand RenameCommand { get; }
+
+    /// <summary>選んでいるプレイリスト・フォルダを消す（確認あり）</summary>
+    public RelayCommand DeleteCommand { get; }
+
+    /// <summary>M3U / M3U8 を読み込む</summary>
+    public RelayCommand ImportPlaylistCommand { get; }
+
+    /// <summary>選んでいるプレイリストを M3U8 に書き出す</summary>
+    public RelayCommand ExportPlaylistCommand { get; }
+
+    /// <summary>選んでいる曲をプレイリストに加える（引数はプレイリストの ID）</summary>
+    public RelayCommand AddToPlaylistCommand { get; }
+
+    /// <summary>選んでいる曲をプレイリストから外す</summary>
+    public RelayCommand RemoveFromPlaylistCommand { get; }
+
+    /// <summary>選んでいる曲を 1 つ上へ</summary>
+    public RelayCommand MoveUpCommand { get; }
+
+    /// <summary>選んでいる曲を 1 つ下へ</summary>
+    public RelayCommand MoveDownCommand { get; }
+
+    /// <summary>選んでいる曲をライブラリから外す（確認あり。曲ファイルは消さない）</summary>
+    public RelayCommand RemoveFromLibraryCommand { get; }
+
+    /// <summary>選んでいる曲の評価を変える（引数 0〜5）</summary>
+    public RelayCommand SetRatingCommand { get; }
+
+    /// <summary>選んでいる曲をデッキへ（引数はデッキの番号 1〜4）</summary>
+    public RelayCommand LoadToDeckCommand { get; }
+
+    /// <summary>選んでいる曲を試聴する</summary>
+    public RelayCommand PreviewCommand { get; }
+
+    /// <summary>
+    /// 登録フォルダを裏で調べ、結果を表示する。フォルダが未登録なら案内だけ出す。
+    /// </summary>
+    public async Task<ScanResult?> RescanAsync()
+    {
+        IReadOnlyList<string> folders = _folders();
+        if (folders.Count == 0)
+        {
+            MessageText = NoFolderText;
+            return null;
+        }
+
+        using var cancel = new CancellationTokenSource();
+        _scanCancel = cancel;
+        IsScanning = true;
+        MessageText = "フォルダを調べています…";
+        try
+        {
+            ScanResult result = await Task.Run(() => _library.Scanner.Scan(folders, cancel.Token));
+            MessageText = DescribeScan(result);
+            return result;
+        }
+        finally
+        {
+            _scanCancel = null;
+            IsScanning = false;
+        }
+    }
+
+    /// <summary>取り込みの結果の文。</summary>
+    /// <param name="r">結果</param>
+    public static string DescribeScan(ScanResult r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        string text = $"取り込み: 追加 {r.Added} 曲・場所の変更 {r.Relocated} 曲・見つからない {r.NewlyMissing} 曲";
+        if (r.Restored > 0)
+        {
+            text += $"・復帰 {r.Restored} 曲";
+        }
+
+        if (r.MissingFolders.Count > 0)
+        {
+            text += $"・見つからないフォルダ {r.MissingFolders.Count}";
+        }
+
+        return r.Cancelled ? text + "（途中で中止）" : text;
+    }
+
+    /// <summary>新しいプレイリスト・フォルダを作り、選ぶ（名前を聞く。やめたら作らない）。</summary>
+    /// <param name="isFolder">フォルダか</param>
+    public async Task<Playlist?> NewPlaylistAsync(bool isFolder)
+    {
+        string? name = await _dialogs.AskNameAsync(isFolder ? "新しいフォルダ" : "新しいプレイリスト", isFolder ? "新しいフォルダ" : "新しいプレイリスト");
+        if (name is null)
+        {
+            return null;
+        }
+
+        int? parent = SelectedNode?.Kind == LibraryNodeKind.Folder ? SelectedNode.PlaylistId : null;
+        Playlist created = isFolder ? _library.Playlists.CreateFolder(name, parent) : _library.Playlists.CreatePlaylist(name, parent);
+        SelectPlaylistNode(created.Id);
+        return created;
+    }
+
+    /// <summary>選んでいるプレイリスト・フォルダの名前を変える。</summary>
+    public async Task<bool> RenameSelectedAsync()
+    {
+        if (SelectedNode is not { IsEditable: true, PlaylistId: int id } node)
+        {
+            return false;
+        }
+
+        string? name = await _dialogs.AskNameAsync("名前を変える", node.Name);
+        if (name is null || !_library.Playlists.Rename(id, name))
+        {
+            return false;
+        }
+
+        SelectPlaylistNode(id);
+        return true;
+    }
+
+    /// <summary>選んでいるプレイリスト・フォルダを消す（確認する）。</summary>
+    public async Task<bool> DeleteSelectedAsync()
+    {
+        if (SelectedNode is not { IsEditable: true, PlaylistId: int id } node)
+        {
+            return false;
+        }
+
+        string what = node.Kind == LibraryNodeKind.Folder ? $"フォルダ「{node.Name}」と中のプレイリスト" : $"プレイリスト「{node.Name}」";
+        if (!await _dialogs.ConfirmAsync($"{what}を消しますか？（曲ファイルとライブラリの曲は消えません）"))
+        {
+            return false;
+        }
+
+        _library.Playlists.Delete(id);
+        SelectedNode = AllTracksNode;
+        return true;
+    }
+
+    /// <summary>M3U / M3U8 を読み込み、できたプレイリストを選ぶ。</summary>
+    public async Task<PlaylistImportResult?> ImportPlaylistAsync()
+    {
+        string? path = await _dialogs.PickPlaylistToOpenAsync();
+        if (path is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            int? parent = SelectedNode?.Kind == LibraryNodeKind.Folder ? SelectedNode.PlaylistId : null;
+            PlaylistImportResult r = _library.PlaylistFiles.Import(path, parentId: parent);
+            SelectPlaylistNode(r.Playlist.Id);
+            MessageText = $"「{r.Playlist.Name}」を読み込みました（新しい曲 {r.Added}・既にある曲 {r.Existing}・見つからない曲 {r.Missing}）";
+            return r;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageText = $"プレイリストを読み込めませんでした: {ex.Message}";
+            return null;
+        }
+    }
+
+    /// <summary>選んでいるプレイリストを M3U8 に書き出す。</summary>
+    public async Task<bool> ExportPlaylistAsync()
+    {
+        if (SelectedNode is not { Kind: LibraryNodeKind.Playlist, PlaylistId: int id } node)
+        {
+            return false;
+        }
+
+        string? path = await _dialogs.PickPlaylistToSaveAsync(node.Name + ".m3u8");
+        if (path is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            int count = _library.PlaylistFiles.Export(id, path);
+            MessageText = $"「{node.Name}」を書き出しました（{count} 曲）";
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageText = $"プレイリストを書き出せませんでした: {ex.Message}";
+            return false;
+        }
+    }
+
+    /// <summary>選んでいる曲をライブラリから外す（確認する。曲ファイルは消さない）。</summary>
+    public async Task<bool> RemoveSelectedFromLibraryAsync()
+    {
+        if (SelectedRow is not TrackRowViewModel row)
+        {
+            return false;
+        }
+
+        if (!await _dialogs.ConfirmAsync($"「{row.Title}」をライブラリから外しますか？（曲ファイルは消えません）"))
+        {
+            return false;
+        }
+
+        return _library.RemoveTrack(row.Id);
+    }
+
+    /// <summary>曲一覧を作り直す（選んでいる曲はできるだけ残す）。</summary>
+    public void RefreshRows()
+    {
+        string? keep = SelectedRow?.Id;
+        int? keepIndex = SelectedRow?.PlaylistIndex;
+        TimeZoneInfo zone = _time.LocalTimeZone;
+        List<TrackRowViewModel> rows = BuildRows(zone);
+        Rows.Clear();
+        foreach (TrackRowViewModel row in rows)
+        {
+            Rows.Add(row);
+        }
+
+        SelectedRow = rows.FirstOrDefault(r => r.Id == keep && r.PlaylistIndex == keepIndex) ?? rows.FirstOrDefault(r => r.Id == keep);
+        int missing = rows.Count(r => r.IsMissing);
+        StatusText = missing > 0 ? $"{rows.Count} 曲（見つからない {missing} 曲）" : $"{rows.Count} 曲";
+    }
+
+    private List<TrackRowViewModel> BuildRows(TimeZoneInfo zone)
+    {
+        LibraryNodeViewModel? node = SelectedNode;
+        var rows = new List<TrackRowViewModel>();
+        switch (node?.Kind)
+        {
+            case LibraryNodeKind.AllTracks:
+                rows.AddRange(_library.Tracks.All.OrderByDescending(t => t.AddedAt).Select(t => Row(t, zone)));
+                break;
+            case LibraryNodeKind.Playlist:
+                Playlist? playlist = _library.Playlists.Get(node.PlaylistId!.Value);
+                List<string> ids = playlist?.TrackIds ?? [];
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    if (_library.Tracks.Get(ids[i]) is LibraryTrack t)
+                    {
+                        rows.Add(Row(t, zone, playlistIndex: i));
+                    }
+                }
+
+                break;
+            case LibraryNodeKind.HistoryDay:
+                foreach (HistoryEntry e in _library.History.ForDay(node.Day!.Value))
+                {
+                    if (_library.Tracks.Get(e.TrackId) is LibraryTrack t)
+                    {
+                        rows.Add(Row(t, zone, playedAt: e.PlayedAt));
+                    }
+                }
+
+                break;
+        }
+
+        // 検索と並べ替え（元の並びのときは並べ替えない）
+        var found = LibraryQuery.Search(rows.Select(r => r.Track), SearchText).ToHashSet();
+        IEnumerable<TrackRowViewModel> result = rows.Where(r => found.Contains(r.Track));
+        if (SelectedSort.Field is TrackSortField field)
+        {
+            var order = LibraryQuery.Sort(result.Select(r => r.Track).Distinct(), field, SortDescending)
+                .Select((t, i) => (t, i)).ToDictionary(x => x.t, x => x.i);
+            result = result.OrderBy(r => order[r.Track]);
+        }
+
+        return [.. result];
+    }
+
+    private TrackRowViewModel Row(LibraryTrack t, TimeZoneInfo zone, int? playlistIndex = null, DateTimeOffset? playedAt = null)
+        => new(t, _library.Store.ArtworkPath(t.ArtworkFile), zone, playlistIndex, playedAt);
+
+    /// <summary>ツリーのプレイリスト・履歴を作り直す（選んでいる項目はできるだけ残す）。</summary>
+    public void RebuildTree()
+    {
+        LibraryNodeViewModel? before = SelectedNode;
+        var expanded = new HashSet<int>();
+        foreach (LibraryNodeViewModel child in PlaylistsNode.Children)
+        {
+            CollectExpanded(child, expanded);
+        }
+
+        PlaylistsNode.Children.Clear();
+        AddPlaylistChildren(PlaylistsNode, null, expanded);
+
+        HistoryNode.Children.Clear();
+        DateOnly today = _library.History.Today;
+        foreach (DateOnly day in _library.History.Days())
+        {
+            string name = day.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture) + (day == today ? "（今日）" : string.Empty);
+            HistoryNode.Children.Add(new LibraryNodeViewModel(LibraryNodeKind.HistoryDay, name, day: day));
+        }
+
+        PlaylistTargets.Clear();
+        foreach (Playlist p in _library.Playlists.All.Where(p => !p.IsFolder).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            PlaylistTargets.Add(p);
+        }
+
+        // 同じ項目（プレイリストは ID、履歴は日）を選び直す。なくなっていれば全曲
+        LibraryNodeViewModel? again = before?.Kind switch
+        {
+            LibraryNodeKind.Playlist or LibraryNodeKind.Folder => PlaylistsNode.Find(n => n.IsEditable && n.PlaylistId == before.PlaylistId),
+            LibraryNodeKind.HistoryDay => HistoryNode.Find(n => n.Day == before.Day),
+            _ => before,
+        };
+        _selectedNode = null;
+        SelectedNode = again ?? AllTracksNode;
+    }
+
+    private void AddPlaylistChildren(LibraryNodeViewModel parent, int? parentId, HashSet<int> expanded)
+    {
+        foreach (Playlist p in _library.Playlists.Children(parentId))
+        {
+            var node = new LibraryNodeViewModel(p.IsFolder ? LibraryNodeKind.Folder : LibraryNodeKind.Playlist, p.Name, p.Id)
+            {
+                IsExpanded = expanded.Contains(p.Id),
+            };
+            parent.Children.Add(node);
+            if (p.IsFolder)
+            {
+                AddPlaylistChildren(node, p.Id, expanded);
+            }
+        }
+    }
+
+    private static void CollectExpanded(LibraryNodeViewModel node, HashSet<int> into)
+    {
+        if (node.IsExpanded)
+        {
+            into.Add(node.PlaylistId!.Value);
+        }
+
+        foreach (LibraryNodeViewModel child in node.Children)
+        {
+            CollectExpanded(child, into);
+        }
+    }
+
+    private void SelectPlaylistNode(int id)
+    {
+        LibraryNodeViewModel? node = PlaylistsNode.Find(n => n.IsEditable && n.PlaylistId == id);
+        if (node is not null)
+        {
+            SelectedNode = node;
+        }
+    }
+
+    private void AddSelectedToPlaylist(object? parameter)
+    {
+        // 実行できるのは曲を選び、引数が ID のときだけ（CanExecute で確かめ済み）
+        int id = (int)parameter!;
+        if (_library.Playlists.AddTracks(id, [SelectedRow!.Id]))
+        {
+            MessageText = $"「{SelectedRow.Title}」を「{_library.Playlists.Get(id)!.Name}」に加えました";
+        }
+    }
+
+    private void RemoveSelectedFromPlaylist()
+    {
+        // 実行できるのはプレイリストの曲を選んでいるときだけ（CanEditPlaylistOrder で確かめ済み）
+        _library.Playlists.RemoveAt(SelectedNode!.PlaylistId!.Value, SelectedRow!.PlaylistIndex!.Value);
+    }
+
+    private void MoveSelected(int delta)
+    {
+        int id = SelectedNode!.PlaylistId!.Value;
+        int from = SelectedRow!.PlaylistIndex!.Value;
+        string trackId = SelectedRow.Id;
+        if (_library.Playlists.MoveTrack(id, from, from + delta))
+        {
+            SelectedRow = Rows.FirstOrDefault(r => r.Id == trackId && r.PlaylistIndex == from + delta);
+        }
+    }
+
+    private void SetRating(object? parameter)
+    {
+        _library.Tracks.SetRating(SelectedRow!.Id, ParseInt(parameter)!.Value);
+    }
+
+    private void RaiseCommandStates()
+    {
+        OnPropertyChanged(nameof(CanEditPlaylistOrder));
+        RenameCommand.RaiseCanExecuteChanged();
+        DeleteCommand.RaiseCanExecuteChanged();
+        ExportPlaylistCommand.RaiseCanExecuteChanged();
+        AddToPlaylistCommand.RaiseCanExecuteChanged();
+        RemoveFromPlaylistCommand.RaiseCanExecuteChanged();
+        MoveUpCommand.RaiseCanExecuteChanged();
+        MoveDownCommand.RaiseCanExecuteChanged();
+        RemoveFromLibraryCommand.RaiseCanExecuteChanged();
+        SetRatingCommand.RaiseCanExecuteChanged();
+        LoadToDeckCommand.RaiseCanExecuteChanged();
+        PreviewCommand.RaiseCanExecuteChanged();
+    }
+
+    /// <summary>引数を数にする（数か数の文字列。ほかは null）。</summary>
+    internal static int? ParseInt(object? parameter) => parameter switch
+    {
+        int i => i,
+        string s when int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) => v,
+        _ => null,
+    };
+}
+
+/// <summary>デッキへの読み込みの求め。</summary>
+/// <param name="Track">曲</param>
+/// <param name="Deck">デッキの番号（1〜4）</param>
+public sealed record LoadToDeckEventArgs(LibraryTrack Track, int Deck);
