@@ -1,3 +1,5 @@
+using Dj1.Library;
+using Dj1.ViewModels.Library;
 using MusicSoftware.Audio.Platform;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
@@ -56,4 +58,13 @@ public sealed class AppHostOptions
 
     /// <summary>裏で処理する（異常終了の報告の送信）</summary>
     public Func<Action, Task> RunInBackground { get; init; } = Task.Run;
+
+    /// <summary>ライブラリ（null ならライブラリの画面は出さない）</summary>
+    public MusicLibrary? Library { get; init; }
+
+    /// <summary>ライブラリの小さな窓（null ならライブラリの画面は出さない）</summary>
+    public ILibraryDialogs? LibraryDialogs { get; init; }
+
+    /// <summary>ライブラリのフォルダを選ぶ窓を出す処理（null なら設定画面にライブラリのページを出さない）</summary>
+    public Func<Task<string?>>? PickLibraryFolder { get; init; }
 }

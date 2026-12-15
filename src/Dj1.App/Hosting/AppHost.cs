@@ -1,6 +1,8 @@
 using Dj1.Core.Diagnostics;
 using Dj1.Core.Help;
 using Dj1.Core.Settings;
+using Dj1.Library;
+using Dj1.ViewModels.Library;
 using Dj1.Engine.Mixing;
 using Dj1.Engine.Output;
 using Dj1.ViewModels;
@@ -57,6 +59,9 @@ public sealed class AppHost : IDisposable
     /// <summary>今の設定（Start の後に使える）</summary>
     public Dj1Settings Settings => _settings;
 
+    /// <summary>最後に始めたフォルダの取り込み（起動時・ライブラリのフォルダを変えたとき。なければ null）</summary>
+    public Task? LibraryScan { get; private set; }
+
     /// <summary>前回の異常終了の報告を裏で送っている処理（送っていなければ null。テストで終わるのを待つ）</summary>
     public Task? AbnormalExitReport { get; private set; }
 
@@ -72,6 +77,12 @@ public sealed class AppHost : IDisposable
         Main.HelpRequested += async (_, _) => await OpenHelpAsync();
         Main.RestartToUpdateRequested += (_, _) => RestartToUpdate();
         ApplyOutput(_settings.Audio);
+        if (_options.Library is not null && _options.LibraryDialogs is not null)
+        {
+            Main.Library = new LibraryViewModel(_options.Library, () => _settings.Library.Folders, _options.LibraryDialogs, _options.Post, _options.Time);
+            StartLibraryScan();
+        }
+
         _logger.Info($"起動しました（版 {_options.AppVersion}）");
         return Main;
     }
@@ -135,7 +146,12 @@ public sealed class AppHost : IDisposable
                 Engine.PlayTestTone(target);
             },
             _settings.General,
-            _options.AppVersion);
+            _options.AppVersion)
+        {
+            LibraryFolders = Main!.Library is not null && _options.PickLibraryFolder is not null
+                ? new LibraryFoldersViewModel(_settings.Library.Folders, _options.PickLibraryFolder)
+                : null,
+        };
 
         bool saved = await _options.Dialogs.ShowSettingsAsync(vm);
         if (saved)
@@ -143,8 +159,21 @@ public sealed class AppHost : IDisposable
             UpdateChannel oldChannel = _settings.General.UpdateChannel;
             _settings.Audio = vm.BuildResult();
             _settings.General = vm.BuildGeneral();
+            bool foldersChanged = false;
+            if (vm.LibraryFolders is not null)
+            {
+                LibrarySettings library = vm.LibraryFolders.BuildResult();
+                foldersChanged = !library.Folders.SequenceEqual(_settings.Library.Folders, StringComparer.OrdinalIgnoreCase);
+                _settings.Library = library;
+            }
+
             _settingsService.Save(_settings);
             ApplyOutput(_settings.Audio);
+            if (foldersChanged)
+            {
+                StartLibraryScan();
+            }
+
             if (_settings.General.UpdateChannel != oldChannel)
             {
                 // 系統を変えたら、新しい系統で確かめ直す
@@ -206,6 +235,21 @@ public sealed class AppHost : IDisposable
 
         Output.Dispose();
         _logger.Info("終了しました");
+    }
+
+    /// <summary>ライブラリのフォルダを裏で調べる（フォルダが未登録なら案内だけ）。失敗してもアプリは止めない。</summary>
+    private void StartLibraryScan() => LibraryScan = ScanSafeAsync(Main!.Library!);
+
+    private async Task ScanSafeAsync(LibraryViewModel library)
+    {
+        try
+        {
+            await library.RescanAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("ライブラリのフォルダを調べられませんでした", ex);
+        }
     }
 
     /// <summary>

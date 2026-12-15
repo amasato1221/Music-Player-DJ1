@@ -1,0 +1,15 @@
+<!-- 名前の入力（プレイリスト・フォルダの作成と名前の変更）。OK で入力した名前、キャンセル・× で null を返す。 -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Dj1.App.Views.NameInputWindow"
+        Title="名前"
+        Width="380" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="16" Spacing="12">
+    <TextBox x:Name="NameBox" AutomationProperties.Name="名前" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="CancelButton" Content="キャンセル" IsCancel="True" />
+      <Button x:Name="OkButton" Content="OK" IsDefault="True" />
+    </StackPanel>
+  </StackPanel>
+</Window>
