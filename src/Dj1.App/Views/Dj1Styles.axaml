@@ -94,6 +94,19 @@
     <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Accent}" />
     <Setter Property="Foreground" Value="#0B1A26" />
   </Style>
+  <!-- FX の帯（v0.6） -->
+  <Style Selector="ComboBox.fx">
+    <Setter Property="Width" Value="104" />
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="Padding" Value="6,0" />
+    <Setter Property="FontSize" Value="11" />
+  </Style>
+  <Style Selector="Button.fxon">
+    <Setter Property="Width" Value="40" />
+  </Style>
+  <Style Selector="Button.fxsmall">
+    <Setter Property="Width" Value="20" />
+  </Style>
   <Style Selector="TextBlock.limit">
     <Setter Property="FontSize" Value="10" />
     <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.TextDim}" />

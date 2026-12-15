@@ -47,6 +47,35 @@ public static class MixerFormat
         return $"{name} {Hz(hz)}";
     }
 
+    /// <summary>ワンタッチエフェクトの名前。</summary>
+    /// <param name="type">種類</param>
+    public static string ColorName(ColorFxType type) => type switch
+    {
+        ColorFxType.Echo => "エコー",
+        ColorFxType.Noise => "ノイズ",
+        _ => "フィルター",
+    };
+
+    /// <summary>ワンタッチエフェクトのつまみの表示（フィルターは周波数、エコー・ノイズは「エコー 40%」の形）。</summary>
+    /// <param name="type">種類</param>
+    /// <param name="value">つまみの位置（-1〜+1）</param>
+    public static string Color(ColorFxType type, double value)
+    {
+        if (type == ColorFxType.Filter)
+        {
+            return Filter(value);
+        }
+
+        var (kind, _) = MixerCurves.FilterSetting((float)value);
+        if (kind == 0)
+        {
+            return "素通し";
+        }
+
+        int percent = (int)Math.Round(Math.Min(Math.Abs(value), 1) * 100);
+        return $"{ColorName(type)} {percent}%";
+    }
+
     /// <summary>周波数の表示（1000Hz 以上は kHz）。</summary>
     /// <param name="hz">Hz</param>
     public static string Hz(float hz) =>
