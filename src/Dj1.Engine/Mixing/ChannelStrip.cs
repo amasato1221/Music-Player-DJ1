@@ -3,14 +3,14 @@ using NAudio.Wave;
 namespace Dj1.Engine.Mixing;
 
 /// <summary>
-/// ミキサーのチャンネル 1 本（詳細設計書 3.3）。処理の順は ゲイン → 3 バンド EQ → フィルター →（v0.6 でチャンネルのエフェクト）→ 音量フェーダー → クロスフェーダー。
+/// ミキサーのチャンネル 1 本（詳細設計書 3.3）。処理の順は ゲイン → 3 バンド EQ → フィルター（ワンタッチエフェクト）→ FX1・FX2 → 音量フェーダー → クロスフェーダー。
 /// 試聴（ヘッドホン）にはフェーダーの手前の音を送る。
 /// つまみの値は画面のスレッドから書き、音声スレッドが次の処理の頭で読む（float・bool・列挙の読み書きは途中の値にならない）。
 /// </summary>
 public sealed class ChannelStrip
 {
     private readonly ThreeBandEq _eq;
-    private readonly ChannelFilter _filter;
+    private readonly ColorFx _color;
     private volatile ISampleProvider? _source;
     private volatile float _gainKnob = 0.5f;
     private volatile float _lowKnob = 0.5f;
@@ -32,7 +32,7 @@ public sealed class ChannelStrip
         ArgumentOutOfRangeException.ThrowIfGreaterThan(number, 4);
         Number = number;
         _eq = new ThreeBandEq(sampleRate);
-        _filter = new ChannelFilter(sampleRate);
+        _color = new ColorFx(sampleRate);
     }
 
     /// <summary>チャンネル番号（1〜4）</summary>
@@ -83,7 +83,7 @@ public sealed class ChannelStrip
         set => _highKnob = Knob(value);
     }
 
-    /// <summary>フィルターのつまみ（-1〜+1、中央で素通し、左でローパス、右でハイパス。NaN は中央）</summary>
+    /// <summary>フィルター（ワンタッチエフェクト）のつまみ（-1〜+1、中央で素通し。フィルターなら左でローパス、右でハイパス。NaN は中央）</summary>
     public float Filter
     {
         get => _filterValue;
@@ -118,14 +118,16 @@ public sealed class ChannelStrip
     internal ThreeBandEq Eq => _eq;
 
     /// <summary>フィルター（確認用）</summary>
-    internal ChannelFilter FilterUnit => _filter;
+    internal ChannelFilter FilterUnit => _color.FilterUnit;
 
     /// <summary>
-    /// 音を読み、フェーダー手前の処理（ゲイン・EQ・フィルター）をかける（音声スレッド）。
+    /// 音を読み、フェーダー手前の処理（ゲイン・EQ・ワンタッチエフェクト）をかける（音声スレッド）。メーターは FX の後で <see cref="Measure"/> が測る。
     /// </summary>
     /// <param name="buffer">書き込む先（足りない分は 0 で埋める）</param>
+    /// <param name="color">ワンタッチエフェクトの種類</param>
+    /// <param name="bpm">マスターのテンポ</param>
     /// <returns>音がつながっていれば true（false のとき buffer は 0）</returns>
-    internal bool ReadPreFader(Span<float> buffer)
+    internal bool ReadPreFader(Span<float> buffer, ColorFxType color = ColorFxType.Filter, double bpm = Fx.FxCatalog.DefaultBpm)
     {
         var source = _source;
         if (source is null)
@@ -148,11 +150,13 @@ public sealed class ChannelStrip
             MixerCurves.KnobToDb(_midKnob, MixerCurves.EqMaxDb),
             MixerCurves.KnobToDb(_highKnob, MixerCurves.EqMaxDb));
         _eq.Process(buffer);
-        _filter.Set(_filterValue);
-        _filter.Process(buffer);
-        Meter.Offer(Peak(buffer));
+        _color.Process(buffer, color, _filterValue, bpm);
         return true;
     }
+
+    /// <summary>フェーダー手前の音の大きさをメーターに出す（音声スレッド）。</summary>
+    /// <param name="preFader">ReadPreFader と FX の後の音</param>
+    internal void Measure(ReadOnlySpan<float> preFader) => Meter.Offer(Peak(preFader));
 
     /// <summary>
     /// フェーダー手前の音に、音量フェーダーとクロスフェーダーの倍率を掛けて足し込む（音声スレッド）。
