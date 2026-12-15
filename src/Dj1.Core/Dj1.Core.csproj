@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- DJ1 の共通の型・保存場所・設定（画面・音声装置に依存しない） -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Dj1.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\external\p1\src\MusicSoftware.Core\MusicSoftware.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dj1.Core.Tests" />
+  </ItemGroup>
+</Project>

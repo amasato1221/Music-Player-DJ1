@@ -1,0 +1,10 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Dj1.App.App"
+             RequestedThemeVariant="Dark">
+  <Application.Styles>
+    <!-- P1 と同じ暗い配色（DAW 風）に、DJ1 の部品の見た目を足す -->
+    <StyleInclude Source="avares://MusicSoftware.Shared.Avalonia/Theme/DarkTheme.axaml" />
+    <StyleInclude Source="avares://Dj1/Views/Dj1Styles.axaml" />
+  </Application.Styles>
+</Application>

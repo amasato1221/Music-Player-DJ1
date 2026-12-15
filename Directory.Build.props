@@ -1,0 +1,18 @@
+<Project>
+  <!-- DJ1 の全プロジェクト共通の設定（external/p1 の中の P1 のプロジェクトには P1 自身の設定が使われる） -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- 公開メンバーの説明コメント漏れ（CS1591）はテストプロジェクトでは出さない -->
+    <NoWarn Condition="$(MSBuildProjectName.EndsWith('.Tests'))">$(NoWarn);CS1591</NoWarn>
+    <!-- アプリのバージョン（リリース時はワークフローがタグの値で上書きする） -->
+    <Version>0.1.0</Version>
+    <Company>Music-Player-DJ1</Company>
+    <Product>Music-Player-DJ1</Product>
+    <Copyright>Music-Player-DJ1</Copyright>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

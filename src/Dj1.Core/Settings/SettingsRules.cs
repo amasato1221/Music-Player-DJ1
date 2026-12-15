@@ -1,0 +1,70 @@
+namespace Dj1.Core.Settings;
+
+/// <summary>
+/// 設定の値の決まり（範囲外・未知の値を初期値に戻す）。手で書き換えた設定ファイルや古い版の値でも安全に動くようにする。
+/// </summary>
+public static class SettingsRules
+{
+    /// <summary>バッファの最小（ミリ秒）</summary>
+    public const int MinBufferMs = 5;
+
+    /// <summary>バッファの最大（ミリ秒）</summary>
+    public const int MaxBufferMs = 50;
+
+    /// <summary>選べるバッファ（ミリ秒）</summary>
+    public static IReadOnlyList<int> BufferChoices { get; } = [5, 10, 20, 50];
+
+    /// <summary>選べるテンポの範囲（±%）</summary>
+    public static IReadOnlyList<int> TempoRangeChoices { get; } = [6, 10, 16, 50];
+
+    /// <summary>
+    /// 設定を正しい範囲に直す（直した結果を返す。元のオブジェクトも書き換える）。
+    /// </summary>
+    /// <param name="settings">設定（null なら初期値）</param>
+    public static Dj1Settings Normalize(Dj1Settings? settings)
+    {
+        var s = settings ?? new Dj1Settings();
+        s.Audio ??= new AudioSettings();
+        s.Deck ??= new DeckSettings();
+        s.Display ??= new DisplaySettings();
+
+        s.Audio.BufferMs = Math.Clamp(s.Audio.BufferMs, MinBufferMs, MaxBufferMs);
+        if (!Enum.IsDefined(s.Audio.OutputMode))
+        {
+            s.Audio.OutputMode = default;
+        }
+
+        // ヘッドホンを空文字で保存していたら「なし」とみなす
+        if (string.IsNullOrWhiteSpace(s.Audio.CueDeviceId))
+        {
+            s.Audio.CueDeviceId = null;
+        }
+
+        if (string.IsNullOrWhiteSpace(s.Audio.MasterDeviceId))
+        {
+            s.Audio.MasterDeviceId = null;
+        }
+
+        if (!Enum.IsDefined(s.Deck.Count))
+        {
+            s.Deck.Count = DeckCount.Two;
+        }
+
+        if (!TempoRangeChoices.Contains(s.Deck.TempoRange))
+        {
+            s.Deck.TempoRange = 10;
+        }
+
+        if (!Enum.IsDefined(s.Display.Layout))
+        {
+            s.Display.Layout = ScreenLayout.Standard;
+        }
+
+        if (!Enum.IsDefined(s.Display.KeyNotation))
+        {
+            s.Display.KeyNotation = KeyNotation.Name;
+        }
+
+        return s;
+    }
+}

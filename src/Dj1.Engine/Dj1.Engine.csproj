@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- DJ エンジン（デッキ・ミキサー・試聴・出力の振り分け）。画面に依存しない -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Dj1.Engine</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Dj1.Core\Dj1.Core.csproj" />
+    <ProjectReference Include="..\..\external\p1\src\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dj1.Engine.Tests" />
+  </ItemGroup>
+</Project>

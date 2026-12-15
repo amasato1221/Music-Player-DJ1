@@ -1,0 +1,50 @@
+# プルリクエストと main への push のたびに、ビルドと全テストを実行する（Windows・Intel Mac・Apple シリコン Mac）
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # Avalonia のビルド時の利用統計を送らない
+  AVALONIA_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # 利用者の Mac は Intel を含むため、Intel（macos-15-intel）と Apple シリコン（macos-latest）の両方で確かめる
+        os: [windows-latest, macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # P1 の部品（external/p1）も取得する
+          submodules: true
+
+      - name: .NET 10 を準備
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: 依存パッケージを取得
+        run: dotnet restore Dj1.slnx
+
+      - name: ビルド（警告もエラー扱い）
+        run: dotnet build Dj1.slnx -c Release --no-restore -warnaserror
+
+      - name: テスト（網羅率も計測）
+        run: dotnet test Dj1.slnx -c Release --no-build --settings coverlet.runsettings --collect:"XPlat Code Coverage" --results-directory TestResults --logger "trx"
+
+      - name: テスト結果と網羅率を保存
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}
+          path: TestResults

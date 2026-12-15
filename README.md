@@ -8,3 +8,16 @@
 - [画面遷移図](docs/03_画面遷移図.md)
 - [DFD（データフロー図）](docs/04_DFD.md)
 - [モック画面](docs/mock/README.md)
+
+## ビルドとテスト
+P1 の部品を `external/p1` に git submodule で取り込んでいます。取得するときは submodule も一緒に取得してください。
+
+```
+git clone --recurse-submodules https://github.com/amasato1221/Music-Player-DJ1
+dotnet build Dj1.slnx
+dotnet test Dj1.slnx --settings coverlet.runsettings --collect:"XPlat Code Coverage"
+dotnet run --project src/Dj1.App -f net10.0-windows   # Windows で起動（Mac は -f net10.0）
+```
+
+- 必要なもの: .NET 10 SDK
+- テストの内容は [docs/tests](docs/tests) のテスト仕様書にあります。

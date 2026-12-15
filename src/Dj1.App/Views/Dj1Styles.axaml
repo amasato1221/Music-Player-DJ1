@@ -1,0 +1,55 @@
+<!--
+  DJ1 の画面部品の見た目（P1 の暗い配色に足すもの）。デッキの色はモック画面（docs/mock/style.css）と同じ。
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:t="using:MusicSoftware.Shared.Avalonia.Theme">
+  <Styles.Resources>
+    <SolidColorBrush x:Key="Deck1Brush" Color="#3FC5F0" />
+    <SolidColorBrush x:Key="Deck2Brush" Color="#FF9A3C" />
+    <SolidColorBrush x:Key="Deck3Brush" Color="#8FDC5A" />
+    <SolidColorBrush x:Key="Deck4Brush" Color="#D77CF5" />
+  </Styles.Resources>
+
+  <!-- 枠（上部バー・デッキ・ミキサー・ライブラリ） -->
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Surface}" />
+    <Setter Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style Selector="Border.wave">
+    <Setter Property="Background" Value="#0D0F12" />
+    <Setter Property="BorderBrush" Value="{x:Static t:ThemeBrushes.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+
+  <!-- 選んでいる切替ボタン（2/4 デッキ・画面の並び・FX） -->
+  <Style Selector="Button.choice">
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="MinHeight" Value="26" />
+  </Style>
+  <Style Selector="Button.choice.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Accent}" />
+    <Setter Property="Foreground" Value="#0B1A26" />
+  </Style>
+
+  <Style Selector="TextBlock.logo">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.preparing">
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.TextDim}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="TextAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.warning">
+    <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Warning}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+</Styles>
