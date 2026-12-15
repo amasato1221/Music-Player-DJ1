@@ -1,0 +1,3 @@
+[submodule "external/p1"]
+	path = external/p1
+	url = https://github.com/amasato1221/Music-Software-P1

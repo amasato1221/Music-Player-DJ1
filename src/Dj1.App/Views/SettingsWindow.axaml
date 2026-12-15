@@ -1,0 +1,51 @@
+<!--
+  設定（W-02）。左にページ一覧、右に「音声出力」のページ（モック docs/mock/settings.html）。v0.1 では音声出力だけ使える。
+-->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Dj1.ViewModels"
+        x:Class="Dj1.App.Views.SettingsWindow"
+        x:DataType="vm:SettingsViewModel"
+        Title="設定"
+        Width="760" Height="460" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="*,Auto">
+    <Grid ColumnDefinitions="160,*" Margin="16" ColumnSpacing="12">
+      <ListBox x:Name="PageList" ItemsSource="{Binding Pages}" SelectedIndex="0" Background="Transparent">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:SettingsPage">
+            <TextBlock Text="{Binding DisplayName}" Classes.dim="{Binding !IsAvailable}" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel Grid.Column="1" Spacing="10">
+        <Grid ColumnDefinitions="190,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+          <TextBlock Text="マスター出力（スピーカー）" VerticalAlignment="Center" />
+          <ComboBox x:Name="MasterCombo" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding MasterChoices}" SelectedItem="{Binding SelectedMaster}"
+                    AutomationProperties.Name="マスター出力の装置" />
+          <TextBlock Grid.Row="1" Text="ヘッドホン出力（試聴）" VerticalAlignment="Center" />
+          <ComboBox x:Name="CueCombo" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding CueChoices}" SelectedItem="{Binding SelectedCue}"
+                    AutomationProperties.Name="ヘッドホン出力の装置" />
+          <TextBlock Grid.Row="2" Text="出力の方式" VerticalAlignment="Center" />
+          <ComboBox x:Name="ModeCombo" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ModeChoices}" SelectedItem="{Binding SelectedMode}"
+                    IsEnabled="{Binding CanChooseMode}" AutomationProperties.Name="出力の方式" />
+          <TextBlock Grid.Row="3" Text="バッファ（ミリ秒）" VerticalAlignment="Center" />
+          <ComboBox x:Name="BufferCombo" Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding BufferChoices}" SelectedItem="{Binding SelectedBufferMs}"
+                    AutomationProperties.Name="バッファ" />
+          <TextBlock Grid.Row="4" Text="音の確認" VerticalAlignment="Center" />
+          <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button x:Name="TestMasterButton" Content="マスターで鳴らす" Command="{Binding TestMasterCommand}" />
+            <Button x:Name="TestCueButton" Content="ヘッドホンで鳴らす" Command="{Binding TestCueCommand}" />
+          </StackPanel>
+        </Grid>
+        <TextBlock x:Name="CueWarningText" Classes="warning" Text="{Binding CueWarning}" IsVisible="{Binding HasCueWarning}" />
+        <TextBlock Classes="dim" TextWrapping="Wrap"
+                   Text="ヘッドホン出力には、マスターと別の装置（USB オーディオなど）を選びます。低遅延（排他モード）はマスター出力だけに使い、Windows でだけ選べます。" />
+      </StackPanel>
+    </Grid>
+    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="16,0,16,14">
+      <Button x:Name="CancelButton" Content="キャンセル" IsCancel="True" />
+      <Button x:Name="SaveButton" Content="保存" IsDefault="True" IsEnabled="{Binding CanSave}" />
+    </StackPanel>
+  </Grid>
+</Window>
