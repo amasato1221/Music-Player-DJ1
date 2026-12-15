@@ -27,6 +27,7 @@ public static class SettingsRules
         s.Audio ??= new AudioSettings();
         s.Deck ??= new DeckSettings();
         s.Display ??= new DisplaySettings();
+        s.Library ??= new LibrarySettings();
 
         s.Audio.BufferMs = Math.Clamp(s.Audio.BufferMs, MinBufferMs, MaxBufferMs);
         if (!Enum.IsDefined(s.Audio.OutputMode))
@@ -65,6 +66,26 @@ public static class SettingsRules
             s.Display.KeyNotation = KeyNotation.Name;
         }
 
+        s.Library.Folders = NormalizeFolders(s.Library.Folders);
         return s;
+    }
+
+    /// <summary>
+    /// ライブラリのフォルダの一覧を直す（null は空、空欄は除き、前後の空白を取り、同じフォルダは 1 つにする。大文字・小文字は区別しない）。
+    /// </summary>
+    /// <param name="folders">フォルダの一覧</param>
+    public static List<string> NormalizeFolders(IEnumerable<string?>? folders)
+    {
+        var result = new List<string>();
+        foreach (string? folder in folders ?? [])
+        {
+            string text = folder?.Trim() ?? string.Empty;
+            if (text.Length > 0 && !result.Contains(text, StringComparer.OrdinalIgnoreCase))
+            {
+                result.Add(text);
+            }
+        }
+
+        return result;
     }
 }

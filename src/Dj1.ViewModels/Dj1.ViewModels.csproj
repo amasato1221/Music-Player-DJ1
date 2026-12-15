@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Dj1.Engine\Dj1.Engine.csproj" />
+    <ProjectReference Include="..\Dj1.Library\Dj1.Library.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Dj1.ViewModels.Tests" />

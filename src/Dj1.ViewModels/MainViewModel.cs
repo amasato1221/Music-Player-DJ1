@@ -1,5 +1,6 @@
 using System.Globalization;
 using Dj1.Core.Settings;
+using Dj1.ViewModels.Library;
 using MusicSoftware.Core.ViewModels;
 
 namespace Dj1.ViewModels;
@@ -18,6 +19,7 @@ public sealed class MainViewModel : ObservableObject
     private bool _isFxOpen;
     private string _clockText = string.Empty;
     private string _outputText = string.Empty;
+    private LibraryViewModel? _library;
 
     /// <summary>作成する。</summary>
     /// <param name="settings">設定（2/4 デッキと並びを読み、変えたら書く）</param>
@@ -135,6 +137,13 @@ public sealed class MainViewModel : ObservableObject
     {
         get => _outputText;
         private set => SetProperty(ref _outputText, value);
+    }
+
+    /// <summary>ライブラリ（画面 5。起動の組み立てで入れる。まだなら null）</summary>
+    public LibraryViewModel? Library
+    {
+        get => _library;
+        set => SetProperty(ref _library, value);
     }
 
     /// <summary>2 デッキにする</summary>

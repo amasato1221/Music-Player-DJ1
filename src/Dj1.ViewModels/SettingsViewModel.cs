@@ -4,6 +4,7 @@ using Dj1.Engine.Output;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Core.Settings;
 using MusicSoftware.Core.ViewModels;
+using Dj1.ViewModels.Library;
 
 namespace Dj1.ViewModels;
 
@@ -26,7 +27,7 @@ public sealed record SettingsPage(string Name, bool IsAvailable)
 }
 
 /// <summary>
-/// 設定画面（W-02）の中身。v0.1 では「音声出力」のページだけ使える。
+/// 設定画面（W-02）の中身。「音声出力」と「ライブラリ」（LibraryFolders を入れたとき）のページが使える。
 /// </summary>
 public sealed class SettingsViewModel : ObservableObject
 {
@@ -43,6 +44,8 @@ public sealed class SettingsViewModel : ObservableObject
     private int _selectedBufferMs;
     private AudioOutputModeChoice _selectedMode;
     private string? _cueWarning;
+    private SettingsPage _selectedPage = null!;
+    private IReadOnlyList<SettingsPage>? _pages;
 
     /// <summary>作成する。</summary>
     /// <param name="current">今の音声出力の設定</param>
@@ -72,16 +75,43 @@ public sealed class SettingsViewModel : ObservableObject
         UpdateCueWarning();
     }
 
+    /// <summary>ライブラリのページの中身（null ならライブラリのページは「準備中」）</summary>
+    public LibraryFoldersViewModel? LibraryFolders { get; init; }
+
     /// <summary>左のページ一覧（基本設計書 W-02 の 6 ページ）</summary>
-    public IReadOnlyList<SettingsPage> Pages { get; } =
+    public IReadOnlyList<SettingsPage> Pages => _pages ??=
     [
         new("音声出力", true),
         new("デッキ", false),
         new("解析", false),
         new("表示", false),
-        new("ライブラリ", false),
+        new("ライブラリ", LibraryFolders is not null),
         new("更新", false),
     ];
+
+    /// <summary>選んでいるページ（使えないページを選んだら「準備中」と出す）</summary>
+    public SettingsPage SelectedPage
+    {
+        get => _selectedPage ?? Pages[0];
+        set
+        {
+            if (SetProperty(ref _selectedPage, value ?? Pages[0]))
+            {
+                OnPropertyChanged(nameof(IsAudioPage));
+                OnPropertyChanged(nameof(IsLibraryPage));
+                OnPropertyChanged(nameof(IsPreparingPage));
+            }
+        }
+    }
+
+    /// <summary>音声出力のページを出すか</summary>
+    public bool IsAudioPage => SelectedPage == Pages[0];
+
+    /// <summary>ライブラリのページを出すか</summary>
+    public bool IsLibraryPage => SelectedPage == Pages[4] && SelectedPage.IsAvailable;
+
+    /// <summary>「準備中」を出すか</summary>
+    public bool IsPreparingPage => !SelectedPage.IsAvailable;
 
     /// <summary>マスター出力の選択肢（先頭は「既定の装置」）</summary>
     public IReadOnlyList<DeviceChoice> MasterChoices { get; }

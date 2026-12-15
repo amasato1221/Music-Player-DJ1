@@ -1,4 +1,6 @@
 using Dj1.Core.Settings;
+using Dj1.Library;
+using Dj1.ViewModels.Library;
 using Dj1.Engine.Mixing;
 using Dj1.Engine.Output;
 using Dj1.ViewModels;
@@ -21,6 +23,10 @@ public sealed class AppHost : IDisposable
     private readonly TimeProvider _time;
     private readonly Func<SettingsViewModel, Task<bool>> _showSettings;
     private readonly Dj1SettingsService _settingsService;
+    private readonly MusicLibrary? _library;
+    private readonly ILibraryDialogs? _libraryDialogs;
+    private readonly Func<Task<string?>>? _pickFolder;
+    private readonly Action<Action> _post;
     private Dj1Settings _settings = new();
 
     /// <summary>作成する。</summary>
@@ -30,14 +36,26 @@ public sealed class AppHost : IDisposable
     /// <param name="logger">ログ</param>
     /// <param name="time">時刻</param>
     /// <param name="showSettings">設定画面を出し、保存なら true を返す処理</param>
+    /// <param name="library">ライブラリ（null ならライブラリの画面は出さない）</param>
+    /// <param name="libraryDialogs">ライブラリの小さな窓</param>
+    /// <param name="pickFolder">ライブラリのフォルダを選ぶ窓を出す処理</param>
+    /// <param name="post">画面のスレッドで動かす処理（null ならその場で動かす）</param>
     public AppHost(
         IAudioOutputDevice masterDevice,
         IAudioOutputDevice cueDevice,
         ISettingsStore store,
         IAppLogger logger,
         TimeProvider time,
-        Func<SettingsViewModel, Task<bool>> showSettings)
+        Func<SettingsViewModel, Task<bool>> showSettings,
+        MusicLibrary? library = null,
+        ILibraryDialogs? libraryDialogs = null,
+        Func<Task<string?>>? pickFolder = null,
+        Action<Action>? post = null)
     {
+        _library = library;
+        _libraryDialogs = libraryDialogs;
+        _pickFolder = pickFolder;
+        _post = post ?? (a => a());
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _time = time ?? throw new ArgumentNullException(nameof(time));
@@ -56,6 +74,9 @@ public sealed class AppHost : IDisposable
     /// <summary>メイン画面の中身（Start の後に使える）</summary>
     public MainViewModel? Main { get; private set; }
 
+    /// <summary>最後に始めたフォルダの取り込み（起動時・ライブラリのフォルダを変えたとき。なければ null）</summary>
+    public Task? LibraryScan { get; private set; }
+
     /// <summary>
     /// 設定を読み、出力を開き、メイン画面の中身を作る。
     /// </summary>
@@ -65,6 +86,12 @@ public sealed class AppHost : IDisposable
         Main = new MainViewModel(_settings, _settingsService.Save, _time);
         Main.SettingsRequested += async (_, _) => await OpenSettingsAsync();
         ApplyOutput(_settings.Audio);
+        if (_library is not null && _libraryDialogs is not null)
+        {
+            Main.Library = new LibraryViewModel(_library, () => _settings.Library.Folders, _libraryDialogs, _post, _time);
+            StartLibraryScan();
+        }
+
         _logger.Info("起動しました");
         return Main;
     }
@@ -82,14 +109,31 @@ public sealed class AppHost : IDisposable
             changedForTest = true;
             ApplyOutput(draft);
             Engine.PlayTestTone(target);
-        });
+        })
+        {
+            LibraryFolders = Main!.Library is not null && _pickFolder is not null
+                ? new LibraryFoldersViewModel(_settings.Library.Folders, _pickFolder)
+                : null,
+        };
 
         bool saved = await _showSettings(vm);
         if (saved)
         {
             _settings.Audio = vm.BuildResult();
+            bool foldersChanged = false;
+            if (vm.LibraryFolders is not null)
+            {
+                LibrarySettings library = vm.LibraryFolders.BuildResult();
+                foldersChanged = !library.Folders.SequenceEqual(_settings.Library.Folders, StringComparer.OrdinalIgnoreCase);
+                _settings.Library = library;
+            }
+
             _settingsService.Save(_settings);
             ApplyOutput(_settings.Audio);
+            if (foldersChanged)
+            {
+                StartLibraryScan();
+            }
         }
         else if (changedForTest)
         {
@@ -101,6 +145,21 @@ public sealed class AppHost : IDisposable
 
     /// <inheritdoc />
     public void Dispose() => Output.Dispose();
+
+    /// <summary>ライブラリのフォルダを裏で調べる（フォルダが未登録なら案内だけ）。失敗してもアプリは止めない。</summary>
+    private void StartLibraryScan() => LibraryScan = ScanSafeAsync(Main!.Library!);
+
+    private async Task ScanSafeAsync(LibraryViewModel library)
+    {
+        try
+        {
+            await library.RescanAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("ライブラリのフォルダを調べられませんでした", ex);
+        }
+    }
 
     /// <summary>出力を開き、上部バーの表示を変える。開けなくてもアプリは止めない（詳細設計書 10章）。</summary>
     private void ApplyOutput(AudioSettings audio)

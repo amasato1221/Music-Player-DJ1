@@ -1,0 +1,141 @@
+<!--
+  ライブラリ（画面 5、F-41〜43・F-46）。左にツリー（全曲・プレイリスト・履歴）、右に曲一覧、上に検索欄と並べ替え。
+  曲は右クリックのメニューでデッキへ・試聴・プレイリストへ・評価・ライブラリから外す。横スクロールは出さない。
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lib="using:Dj1.ViewModels.Library"
+             xmlns:m="using:Dj1.Library.Models"
+             xmlns:c="using:Dj1.App.Converters"
+             x:Class="Dj1.App.Views.LibraryView"
+             x:DataType="lib:LibraryViewModel">
+  <UserControl.Styles>
+    <!-- 見つからない曲は灰色 -->
+    <Style Selector="Grid.missing TextBlock">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+  </UserControl.Styles>
+  <Grid ColumnDefinitions="210,*" ColumnSpacing="4">
+    <!-- 左: ツリー -->
+    <Border x:Name="LibraryTree" Classes="panel">
+      <Grid RowDefinitions="*,Auto" RowSpacing="4">
+        <TreeView x:Name="NodeTree" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedNode}"
+                  AutomationProperties.Name="ライブラリのツリー">
+          <TreeView.Styles>
+            <Style Selector="TreeViewItem" x:DataType="lib:LibraryNodeViewModel">
+              <Setter Property="IsExpanded" Value="{Binding IsExpanded}" />
+              <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+            </Style>
+          </TreeView.Styles>
+          <TreeView.ItemTemplate>
+            <TreeDataTemplate DataType="lib:LibraryNodeViewModel" ItemsSource="{Binding Children}">
+              <TextBlock Text="{Binding Name}" />
+            </TreeDataTemplate>
+          </TreeView.ItemTemplate>
+        </TreeView>
+        <WrapPanel Grid.Row="1">
+          <Button x:Name="NewPlaylistButton" Content="＋ リスト" Command="{Binding NewPlaylistCommand}" Margin="0,0,4,4"
+                  ToolTip.Tip="新しいプレイリスト（選んでいるフォルダの中）" AutomationProperties.Name="新しいプレイリスト" />
+          <Button x:Name="NewFolderButton" Content="＋ フォルダ" Command="{Binding NewFolderCommand}" Margin="0,0,4,4"
+                  ToolTip.Tip="新しいフォルダ" AutomationProperties.Name="新しいフォルダ" />
+          <Button x:Name="RenameButton" Content="名前" Command="{Binding RenameCommand}" Margin="0,0,4,4"
+                  ToolTip.Tip="選んでいるプレイリスト・フォルダの名前を変える" AutomationProperties.Name="名前を変える" />
+          <Button x:Name="DeleteButton" Content="削除" Command="{Binding DeleteCommand}" Margin="0,0,4,4"
+                  ToolTip.Tip="選んでいるプレイリスト・フォルダを消す（曲は消えません）" AutomationProperties.Name="プレイリストを消す" />
+          <Button x:Name="ImportButton" Content="読込" Command="{Binding ImportPlaylistCommand}" Margin="0,0,4,4"
+                  ToolTip.Tip="M3U / M3U8 を読み込む（P1 のプレイリストも）" AutomationProperties.Name="プレイリストを読み込む" />
+          <Button x:Name="ExportButton" Content="書出" Command="{Binding ExportPlaylistCommand}" Margin="0,0,4,4"
+                  ToolTip.Tip="選んでいるプレイリストを M3U8 に書き出す（P1 で開けます）" AutomationProperties.Name="プレイリストを書き出す" />
+        </WrapPanel>
+      </Grid>
+    </Border>
+
+    <!-- 右: 検索欄と曲一覧 -->
+    <Border Grid.Column="1" x:Name="LibraryList" Classes="panel">
+      <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="4">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+          <TextBlock Text="{Binding ListTitle}" FontWeight="Bold" VerticalAlignment="Center" />
+          <TextBox x:Name="SearchBox" Grid.Column="1" Text="{Binding SearchText}" PlaceholderText="検索（曲名・アーティスト・アルバム・ジャンル・キー）"
+                   AutomationProperties.Name="曲を検索" />
+          <ComboBox x:Name="SortCombo" Grid.Column="2" ItemsSource="{Binding SortChoices}" SelectedItem="{Binding SelectedSort}" MinWidth="110"
+                    AutomationProperties.Name="並べ替え" />
+          <ToggleButton x:Name="DescendingToggle" Grid.Column="3" Content="↓" IsChecked="{Binding SortDescending}"
+                        ToolTip.Tip="大きい順" AutomationProperties.Name="大きい順に並べる" />
+          <Button x:Name="RescanButton" Grid.Column="4" Content="再読み込み" Command="{Binding RescanCommand}"
+                  ToolTip.Tip="ライブラリのフォルダを調べ直す" />
+          <Button x:Name="CancelScanButton" Grid.Column="5" Content="中止" Command="{Binding CancelScanCommand}" IsVisible="{Binding IsScanning}" />
+        </Grid>
+
+        <!-- 見出し（列の幅は行と同じ） -->
+        <Grid Grid.Row="1" ColumnDefinitions="32,3*,2*,2*,56,48,52,70,84" Margin="8,0">
+          <TextBlock Grid.Column="1" Classes="dim" Text="曲名" />
+          <TextBlock Grid.Column="2" Classes="dim" Text="アーティスト" />
+          <TextBlock Grid.Column="3" Classes="dim" Text="アルバム" />
+          <TextBlock Grid.Column="4" Classes="dim" Text="BPM" />
+          <TextBlock Grid.Column="5" Classes="dim" Text="キー" />
+          <TextBlock Grid.Column="6" Classes="dim" Text="長さ" />
+          <TextBlock Grid.Column="7" Classes="dim" Text="評価" />
+          <TextBlock Grid.Column="8" Classes="dim" Text="追加日" />
+        </Grid>
+
+        <ListBox x:Name="TrackList" Grid.Row="2" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="曲一覧">
+          <ListBox.ContextMenu>
+            <ContextMenu x:Name="TrackMenu">
+              <MenuItem Header="デッキ 1 へ" Command="{Binding LoadToDeckCommand}" CommandParameter="1" />
+              <MenuItem Header="デッキ 2 へ" Command="{Binding LoadToDeckCommand}" CommandParameter="2" />
+              <MenuItem Header="デッキ 3 へ" Command="{Binding LoadToDeckCommand}" CommandParameter="3" />
+              <MenuItem Header="デッキ 4 へ" Command="{Binding LoadToDeckCommand}" CommandParameter="4" />
+              <MenuItem Header="試聴" Command="{Binding PreviewCommand}" />
+              <Separator />
+              <MenuItem x:Name="AddToPlaylistMenu" Header="プレイリストへ加える" ItemsSource="{Binding PlaylistTargets}">
+                <MenuItem.Styles>
+                  <Style Selector="MenuItem" x:DataType="m:Playlist">
+                    <Setter Property="Header" Value="{Binding Name}" />
+                    <Setter Property="Command" Value="{Binding $parent[ListBox].((lib:LibraryViewModel)DataContext).AddToPlaylistCommand}" />
+                    <Setter Property="CommandParameter" Value="{Binding Id}" />
+                  </Style>
+                </MenuItem.Styles>
+              </MenuItem>
+              <MenuItem Header="プレイリストから外す" Command="{Binding RemoveFromPlaylistCommand}" />
+              <MenuItem Header="上へ" Command="{Binding MoveUpCommand}" />
+              <MenuItem Header="下へ" Command="{Binding MoveDownCommand}" />
+              <Separator />
+              <MenuItem Header="評価">
+                <MenuItem Header="★★★★★" Command="{Binding SetRatingCommand}" CommandParameter="5" />
+                <MenuItem Header="★★★★·" Command="{Binding SetRatingCommand}" CommandParameter="4" />
+                <MenuItem Header="★★★··" Command="{Binding SetRatingCommand}" CommandParameter="3" />
+                <MenuItem Header="★★···" Command="{Binding SetRatingCommand}" CommandParameter="2" />
+                <MenuItem Header="★····" Command="{Binding SetRatingCommand}" CommandParameter="1" />
+                <MenuItem Header="なし" Command="{Binding SetRatingCommand}" CommandParameter="0" />
+              </MenuItem>
+              <MenuItem Header="ライブラリから外す" Command="{Binding RemoveFromLibraryCommand}" />
+            </ContextMenu>
+          </ListBox.ContextMenu>
+          <ListBox.ItemTemplate>
+            <DataTemplate DataType="lib:TrackRowViewModel">
+              <Grid ColumnDefinitions="32,3*,2*,2*,56,48,52,70,84" Classes.missing="{Binding IsMissing}"
+                    AutomationProperties.Name="{Binding AccessibleName}">
+                <Image Width="26" Height="26" HorizontalAlignment="Left" IsVisible="{Binding HasArtwork}"
+                       Source="{Binding ArtworkPath, Converter={x:Static c:ArtworkConverter.Instance}}" />
+                <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding Artist}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="{Binding Album}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="4" Text="{Binding BpmText}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="5" Text="{Binding KeyText}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="6" Text="{Binding DurationText}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="7" Text="{Binding RatingText}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="8" Text="{Binding AddedText}" VerticalAlignment="Center" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <DockPanel Grid.Row="3">
+          <TextBlock x:Name="StatusLabel" DockPanel.Dock="Right" Classes="dim" Text="{Binding StatusText}" />
+          <TextBlock x:Name="MessageLabel" Classes="dim" Text="{Binding MessageText}" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

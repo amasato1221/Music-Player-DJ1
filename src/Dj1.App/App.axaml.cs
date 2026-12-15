@@ -2,10 +2,13 @@ using System.Diagnostics.CodeAnalysis;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
+using Dj1.App.Dialogs;
 using Dj1.App.Hosting;
 using Dj1.App.Views;
 using Dj1.Core.Logging;
 using Dj1.Core.Platform;
+using Dj1.Library;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Settings;
 
@@ -33,7 +36,19 @@ public sealed class App : Application
             var master = PlatformFactory.Create(logger);
             var cue = PlatformFactory.Create(logger);
             var window = new MainWindow();
-            _host = new AppHost(master.AudioOutput, cue.AudioOutput, store, logger, TimeProvider.System, vm => SettingsWindow.ShowAsync(window, vm));
+            var library = new MusicLibrary(paths.Library, logger);
+            var dialogs = new LibraryDialogs(window);
+            _host = new AppHost(
+                master.AudioOutput,
+                cue.AudioOutput,
+                store,
+                logger,
+                TimeProvider.System,
+                vm => SettingsWindow.ShowAsync(window, vm),
+                library,
+                dialogs,
+                dialogs.PickFolderAsync,
+                action => Dispatcher.UIThread.Post(action));
             window.DataContext = _host.Start();
             desktop.MainWindow = window;
             desktop.ShutdownRequested += (_, _) => _host.Dispose();

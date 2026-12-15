@@ -1,9 +1,10 @@
 <!--
-  設定（W-02）。左にページ一覧、右に「音声出力」のページ（モック docs/mock/settings.html）。v0.1 では音声出力だけ使える。
+  設定（W-02）。左にページ一覧、右に選んだページ（モック docs/mock/settings.html）。音声出力とライブラリ（v0.5）が使える。
 -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Dj1.ViewModels"
+        xmlns:lib="using:Dj1.ViewModels.Library"
         x:Class="Dj1.App.Views.SettingsWindow"
         x:DataType="vm:SettingsViewModel"
         Title="設定"
@@ -11,14 +12,15 @@
         WindowStartupLocation="CenterOwner">
   <Grid RowDefinitions="*,Auto">
     <Grid ColumnDefinitions="160,*" Margin="16" ColumnSpacing="12">
-      <ListBox x:Name="PageList" ItemsSource="{Binding Pages}" SelectedIndex="0" Background="Transparent">
+      <ListBox x:Name="PageList" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" Background="Transparent">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:SettingsPage">
             <TextBlock Text="{Binding DisplayName}" Classes.dim="{Binding !IsAvailable}" />
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <StackPanel Grid.Column="1" Spacing="10">
+      <Panel Grid.Column="1">
+      <StackPanel x:Name="AudioPage" Spacing="10" IsVisible="{Binding IsAudioPage}">
         <Grid ColumnDefinitions="190,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
           <TextBlock Text="マスター出力（スピーカー）" VerticalAlignment="Center" />
           <ComboBox x:Name="MasterCombo" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding MasterChoices}" SelectedItem="{Binding SelectedMaster}"
@@ -42,6 +44,23 @@
         <TextBlock Classes="dim" TextWrapping="Wrap"
                    Text="ヘッドホン出力には、マスターと別の装置（USB オーディオなど）を選びます。低遅延（排他モード）はマスター出力だけに使い、Windows でだけ選べます。" />
       </StackPanel>
+      <!-- ライブラリ（v0.5） -->
+      <Panel IsVisible="{Binding IsLibraryPage}">
+      <Grid x:Name="LibraryPage" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8"
+            DataContext="{Binding LibraryFolders}" x:DataType="lib:LibraryFoldersViewModel">
+        <TextBlock Text="ライブラリのフォルダ（下のフォルダまで曲を取り込みます）" />
+        <ListBox x:Name="FolderList" Grid.Row="1" ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedFolder}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="ライブラリのフォルダ" />
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6">
+          <Button x:Name="AddFolderButton" Content="フォルダを加える" Command="{Binding AddCommand}" />
+          <Button x:Name="RemoveFolderButton" Content="外す" Command="{Binding RemoveCommand}" />
+        </StackPanel>
+        <TextBlock Grid.Row="3" Classes="dim" TextWrapping="Wrap"
+                   Text="保存すると、フォルダを調べ直します。外したフォルダの曲はライブラリに残ります（曲ファイルは消えません）。" />
+      </Grid>
+      </Panel>
+      <TextBlock x:Name="PreparingPage" Classes="preparing" Text="準備中（後の版で使えるようになります）" IsVisible="{Binding IsPreparingPage}" />
+      </Panel>
     </Grid>
     <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="16,0,16,14">
       <Button x:Name="CancelButton" Content="キャンセル" IsCancel="True" />

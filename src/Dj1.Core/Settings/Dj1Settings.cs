@@ -77,6 +77,13 @@ public sealed class DisplaySettings
     public KeyNotation KeyNotation { get; set; } = KeyNotation.Name;
 }
 
+/// <summary>ライブラリの設定（library 節）。</summary>
+public sealed class LibrarySettings
+{
+    /// <summary>ライブラリのフォルダ（起動時と再読み込みで調べる。F-41）</summary>
+    public List<string> Folders { get; set; } = [];
+}
+
 /// <summary>DJ1 の設定一式。</summary>
 public sealed class Dj1Settings
 {
@@ -88,4 +95,7 @@ public sealed class Dj1Settings
 
     /// <summary>表示</summary>
     public DisplaySettings Display { get; set; } = new();
+
+    /// <summary>ライブラリ</summary>
+    public LibrarySettings Library { get; set; } = new();
 }
