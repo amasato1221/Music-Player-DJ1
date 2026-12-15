@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><title>DJ1 録音の保存（モック）</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<!-- 録音の保存（W-05）のモック。録音を止めた直後の状態。 -->
+<div class="dialog-page">
+  <div class="dialog" style="width:620px">
+    <h1>録音の保存</h1>
+    <div class="body">
+      <div class="form">
+        <label>名前</label><input type="text" value="DJ1 ミックス 2026-12-15 14-32">
+        <label>保存先</label><div style="display:flex;gap:6px"><input type="text" value="ミュージック\DJ1 録音" style="flex:1"><button>選ぶ…</button></div>
+        <label>形式</label><span>WAV 48 kHz / 24 bit（58:12・約 1.0 GB）＋ 曲目リスト（.cue と .txt）</span>
+      </div>
+      <table>
+        <tr><th style="width:70px">時刻</th><th>曲目（30 秒以上鳴った曲）</th></tr>
+        <tr><td class="mono">00:00</td><td>Kaito Mirai - Neon Harbor (Extended)</td></tr>
+        <tr><td class="mono">05:48</td><td>Sora &amp; The Tide - Paper Lanterns</td></tr>
+        <tr><td class="mono">11:20</td><td>Ren Takeda - Midnight Circuit</td></tr>
+        <tr><td class="mono">17:05</td><td>あなたの曲 - Glass Garden (P1 Mix)</td></tr>
+      </table>
+      <label><input type="checkbox" checked> 保存したら P1 で開く（P1 の録音・エフェクトで編集）</label>
+    </div>
+    <div class="foot" style="justify-content:space-between"><button>破棄…</button><button class="primary">保存</button></div>
+  </div>
+</div>
+</body>
+</html>
