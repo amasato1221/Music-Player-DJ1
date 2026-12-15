@@ -3,6 +3,7 @@ using Dj1.Engine.Mixing;
 using Dj1.Engine.Output;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Core.Settings;
+using MusicSoftware.Core.Update;
 
 namespace Dj1.ViewModels.Tests;
 
@@ -152,7 +153,59 @@ public class SettingsViewModelTests
         Assert.Equal(6, vm.Pages.Count);
         Assert.Equal("音声出力", vm.Pages[0].DisplayName);
         Assert.Equal("デッキ（準備中）", vm.Pages[1].DisplayName);
-        Assert.Single(vm.Pages, p => p.IsAvailable);
+        Assert.Equal(["音声出力", "更新"], vm.Pages.Where(p => p.IsAvailable).Select(p => p.DisplayName));
+    }
+
+    [Theory]
+    [InlineData(0, true, false, false, 0)]
+    [InlineData(1, false, false, true, 1)]
+    [InlineData(5, false, true, false, 5)]
+    [InlineData(-1, true, false, false, 0)]
+    [InlineData(6, true, false, false, 0)]
+    public void ページを選ぶと中身が切り替わる(int index, bool audio, bool update, bool preparing, int expected)
+    {
+        var vm = Create();
+        vm.SelectedPageIndex = 1;   // 一度ほかのページにしてから選ぶ
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm.SelectedPageIndex = index;
+        Assert.Equal(expected, vm.SelectedPageIndex);
+        Assert.Equal(audio, vm.IsAudioPage);
+        Assert.Equal(update, vm.IsUpdatePage);
+        Assert.Equal(preparing, vm.IsPreparingPage);
+        Assert.Equal(expected != 1, changed.Contains(nameof(SettingsViewModel.IsUpdatePage)));
+    }
+
+    [Fact]
+    public void 全体の設定がなければ初期値で開き版は不明()
+    {
+        var vm = Create();
+        Assert.Equal(UpdateChannel.Stable, vm.SelectedChannel.Value);
+        Assert.True(vm.AutoCheckUpdates);
+        Assert.False(vm.SendCrashReports);
+        Assert.Equal("今の版: 不明", vm.VersionText);
+        Assert.Equal(2, vm.ChannelChoices.Count);
+    }
+
+    [Fact]
+    public void 全体の設定を選んだ状態で開き選んだ内容を返す()
+    {
+        var general = new GeneralSettings { UpdateChannel = UpdateChannel.Developer, AutoCheckUpdates = false, SendCrashReports = true, AcceptedNoticeVersion = 1 };
+        var vm = new SettingsViewModel(new AudioSettings(), Devices, false, (_, _) => { }, general, "0.1.0-beta.1");
+        Assert.Equal(UpdateChannel.Developer, vm.SelectedChannel.Value);
+        Assert.False(vm.AutoCheckUpdates);
+        Assert.True(vm.SendCrashReports);
+        Assert.Equal("今の版: 0.1.0-beta.1", vm.VersionText);
+
+        vm.SelectedChannel = null!;   // 選択が外れたら安定版
+        vm.AutoCheckUpdates = true;
+        vm.SendCrashReports = false;
+        var result = vm.BuildGeneral();
+        Assert.Equal(UpdateChannel.Stable, result.UpdateChannel);
+        Assert.True(result.AutoCheckUpdates);
+        Assert.False(result.SendCrashReports);
+        Assert.Equal(1, result.AcceptedNoticeVersion);
+        Assert.NotSame(general, result);
     }
 
     [Fact]

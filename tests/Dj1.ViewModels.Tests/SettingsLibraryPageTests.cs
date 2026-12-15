@@ -23,18 +23,19 @@ public class SettingsLibraryPageTests
 
     // 判定: ライブラリのページを選んでいる && そのページが使える
     [Theory]
-    [InlineData(0, true, true, false, false)]    // 音声出力
-    [InlineData(4, true, false, true, false)]    // ライブラリ（使える）
-    [InlineData(4, false, false, false, true)]   // ライブラリ（準備中）
-    [InlineData(1, true, false, false, true)]    // デッキ（準備中）
+    [InlineData(0, true, true, false, false)]    // 音声出力（選んでいない && 使える）
+    [InlineData(4, true, false, true, false)]    // ライブラリ（選んでいる && 使える）
+    [InlineData(4, false, false, false, true)]   // ライブラリ（選んでいる && 準備中）
+    [InlineData(1, true, false, false, true)]    // デッキ（選んでいない && 準備中）
+    [InlineData(1, false, false, false, true)]   // デッキ（選んでいない、ライブラリも準備中）
     public void ページを選ぶと出す中身が変わる(int page, bool hasLibrary, bool audio, bool library, bool preparing)
     {
         var vm = Settings(hasLibrary ? Folders() : null);
-        Assert.Same(vm.Pages[0], vm.SelectedPage);
+        Assert.Equal(SettingsViewModel.AudioPageIndex, vm.SelectedPageIndex);
         var changed = new List<string?>();
         vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
-        vm.SelectedPage = vm.Pages[page];
+        vm.SelectedPageIndex = page;
 
         Assert.Equal((audio, library, preparing), (vm.IsAudioPage, vm.IsLibraryPage, vm.IsPreparingPage));
         if (page != 0)
@@ -44,13 +45,12 @@ public class SettingsLibraryPageTests
     }
 
     [Fact]
-    public void ページにnullを選ぶと音声出力()
+    public void 更新の系統を選び直せる()
     {
-        var vm = Settings(Folders());
-        vm.SelectedPage = vm.Pages[4];
-        vm.SelectedPage = vm.Pages[4];   // 同じページなら何もしない
-        vm.SelectedPage = null!;
-        Assert.True(vm.IsAudioPage);
+        // 判定: 選んだ値が null でない側（null の側は SettingsViewModelTests で確かめる）
+        var vm = Settings(null);
+        vm.SelectedChannel = vm.ChannelChoices[1];
+        Assert.Same(vm.ChannelChoices[1], vm.SelectedChannel);
     }
 
     [Fact]

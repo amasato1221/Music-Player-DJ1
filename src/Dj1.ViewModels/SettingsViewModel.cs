@@ -1,10 +1,11 @@
 using Dj1.Core.Settings;
 using Dj1.Engine.Mixing;
 using Dj1.Engine.Output;
+using Dj1.ViewModels.Library;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Core.Settings;
+using MusicSoftware.Core.Update;
 using MusicSoftware.Core.ViewModels;
-using Dj1.ViewModels.Library;
 
 namespace Dj1.ViewModels;
 
@@ -27,7 +28,7 @@ public sealed record SettingsPage(string Name, bool IsAvailable)
 }
 
 /// <summary>
-/// 設定画面（W-02）の中身。「音声出力」と「ライブラリ」（LibraryFolders を入れたとき）のページが使える。
+/// 設定画面（W-02）の中身。「音声出力」「更新」と、「ライブラリ」（LibraryFolders を入れたとき）のページが使える。
 /// </summary>
 public sealed class SettingsViewModel : ObservableObject
 {
@@ -37,6 +38,15 @@ public sealed class SettingsViewModel : ObservableObject
     /// <summary>ヘッドホンの「なし」の表示名</summary>
     public const string NoneDeviceName = "なし";
 
+    /// <summary>「音声出力」のページの番号</summary>
+    public const int AudioPageIndex = 0;
+
+    /// <summary>「ライブラリ」のページの番号</summary>
+    public const int LibraryPageIndex = 4;
+
+    /// <summary>「更新」のページの番号</summary>
+    public const int UpdatePageIndex = 5;
+
     private readonly IReadOnlyList<AudioDeviceInfo> _devices;
     private readonly Action<AudioSettings, OutputTarget> _playTest;
     private DeviceChoice _selectedMaster;
@@ -44,7 +54,11 @@ public sealed class SettingsViewModel : ObservableObject
     private int _selectedBufferMs;
     private AudioOutputModeChoice _selectedMode;
     private string? _cueWarning;
-    private SettingsPage _selectedPage = null!;
+    private readonly GeneralSettings _general;
+    private int _selectedPageIndex;
+    private UpdateChannelChoice _selectedChannel;
+    private bool _autoCheckUpdates;
+    private bool _sendCrashReports;
     private IReadOnlyList<SettingsPage>? _pages;
 
     /// <summary>作成する。</summary>
@@ -52,7 +66,15 @@ public sealed class SettingsViewModel : ObservableObject
     /// <param name="devices">今ある出力装置</param>
     /// <param name="supportsExclusiveMode">低遅延（排他モード）を選べるか（Windows のみ）</param>
     /// <param name="playTest">テスト音を鳴らす処理（画面で選んでいる設定と、出す先を渡す）</param>
-    public SettingsViewModel(AudioSettings current, IReadOnlyList<AudioDeviceInfo> devices, bool supportsExclusiveMode, Action<AudioSettings, OutputTarget> playTest)
+    /// <param name="general">今の全体の設定（更新・不具合の送信。null なら初期値）</param>
+    /// <param name="appVersion">アプリの版数（「更新」のページに出す。null なら「不明」）</param>
+    public SettingsViewModel(
+        AudioSettings current,
+        IReadOnlyList<AudioDeviceInfo> devices,
+        bool supportsExclusiveMode,
+        Action<AudioSettings, OutputTarget> playTest,
+        GeneralSettings? general = null,
+        string? appVersion = null)
     {
         ArgumentNullException.ThrowIfNull(current);
         _devices = devices ?? throw new ArgumentNullException(nameof(devices));
@@ -70,15 +92,21 @@ public sealed class SettingsViewModel : ObservableObject
         _selectedBufferMs = SettingsRules.BufferChoices.Contains(current.BufferMs) ? current.BufferMs : 10;
         _selectedMode = ModeChoices.FirstOrDefault(c => c.Value == current.OutputMode) ?? ModeChoices[0];
 
+        _general = general ?? new GeneralSettings();
+        _selectedChannel = UpdateChannelChoice.Find(_general.UpdateChannel);
+        _autoCheckUpdates = _general.AutoCheckUpdates;
+        _sendCrashReports = _general.SendCrashReports == true;
+        VersionText = $"今の版: {appVersion ?? "不明"}";
+
         TestMasterCommand = new RelayCommand(() => _playTest(BuildResult(), OutputTarget.Master));
         TestCueCommand = new RelayCommand(() => _playTest(BuildResult(), OutputTarget.Cue), () => CanTestCue);
         UpdateCueWarning();
     }
 
-    /// <summary>ライブラリのページの中身（null ならライブラリのページは「準備中」）</summary>
+    /// <summary>ライブラリのフォルダのページの中身（null ならライブラリのページは「準備中」）</summary>
     public LibraryFoldersViewModel? LibraryFolders { get; init; }
 
-    /// <summary>左のページ一覧（基本設計書 W-02 の 6 ページ）</summary>
+    /// <summary>左のページ一覧（基本設計書 W-02 の 6 ページ。LibraryFolders を入れた後で作る）</summary>
     public IReadOnlyList<SettingsPage> Pages => _pages ??=
     [
         new("音声出力", true),
@@ -86,32 +114,65 @@ public sealed class SettingsViewModel : ObservableObject
         new("解析", false),
         new("表示", false),
         new("ライブラリ", LibraryFolders is not null),
-        new("更新", false),
+        new("更新", true),
     ];
 
-    /// <summary>選んでいるページ（使えないページを選んだら「準備中」と出す）</summary>
-    public SettingsPage SelectedPage
+    /// <summary>選んでいるページの番号（0 が「音声出力」）</summary>
+    public int SelectedPageIndex
     {
-        get => _selectedPage ?? Pages[0];
+        get => _selectedPageIndex;
         set
         {
-            if (SetProperty(ref _selectedPage, value ?? Pages[0]))
+            // 一覧の選択が外れたとき（-1）や範囲外は「音声出力」にする
+            int index = value >= 0 && value < Pages.Count ? value : 0;
+            if (SetProperty(ref _selectedPageIndex, index))
             {
                 OnPropertyChanged(nameof(IsAudioPage));
                 OnPropertyChanged(nameof(IsLibraryPage));
+                OnPropertyChanged(nameof(IsUpdatePage));
                 OnPropertyChanged(nameof(IsPreparingPage));
             }
         }
     }
 
-    /// <summary>音声出力のページを出すか</summary>
-    public bool IsAudioPage => SelectedPage == Pages[0];
+    /// <summary>「音声出力」のページを出しているか</summary>
+    public bool IsAudioPage => SelectedPageIndex == AudioPageIndex;
 
-    /// <summary>ライブラリのページを出すか</summary>
-    public bool IsLibraryPage => SelectedPage == Pages[4] && SelectedPage.IsAvailable;
+    /// <summary>「ライブラリ」のページを出しているか（使えるときだけ）</summary>
+    public bool IsLibraryPage => SelectedPageIndex == LibraryPageIndex && Pages[LibraryPageIndex].IsAvailable;
 
-    /// <summary>「準備中」を出すか</summary>
-    public bool IsPreparingPage => !SelectedPage.IsAvailable;
+    /// <summary>「更新」のページを出しているか</summary>
+    public bool IsUpdatePage => SelectedPageIndex == UpdatePageIndex;
+
+    /// <summary>準備中のページを出しているか</summary>
+    public bool IsPreparingPage => !Pages[SelectedPageIndex].IsAvailable;
+
+    /// <summary>更新の系統の選択肢</summary>
+    public IReadOnlyList<UpdateChannelChoice> ChannelChoices => UpdateChannelChoice.All;
+
+    /// <summary>選んでいる更新の系統</summary>
+    public UpdateChannelChoice SelectedChannel
+    {
+        get => _selectedChannel;
+        set => SetProperty(ref _selectedChannel, value ?? ChannelChoices[0]);
+    }
+
+    /// <summary>起動時に自動で更新を確認するか</summary>
+    public bool AutoCheckUpdates
+    {
+        get => _autoCheckUpdates;
+        set => SetProperty(ref _autoCheckUpdates, value);
+    }
+
+    /// <summary>不具合の情報を作成者へ送るか</summary>
+    public bool SendCrashReports
+    {
+        get => _sendCrashReports;
+        set => SetProperty(ref _sendCrashReports, value);
+    }
+
+    /// <summary>「更新」のページに出す今の版</summary>
+    public string VersionText { get; }
 
     /// <summary>マスター出力の選択肢（先頭は「既定の装置」）</summary>
     public IReadOnlyList<DeviceChoice> MasterChoices { get; }
@@ -204,6 +265,15 @@ public sealed class SettingsViewModel : ObservableObject
         CueDeviceId = SelectedCue.Id,
         BufferMs = SelectedBufferMs,
         OutputMode = SelectedMode.Value,
+    };
+
+    /// <summary>画面で選んだ内容を全体の設定にする（利用上の注意の同意は元のまま）。</summary>
+    public GeneralSettings BuildGeneral() => new()
+    {
+        UpdateChannel = SelectedChannel.Value,
+        AutoCheckUpdates = AutoCheckUpdates,
+        SendCrashReports = SendCrashReports,
+        AcceptedNoticeVersion = _general.AcceptedNoticeVersion,
     };
 
     /// <summary>設定の装置 ID に合う選択肢を選ぶ（見つからなければ先頭）。</summary>

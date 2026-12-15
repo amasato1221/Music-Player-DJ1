@@ -322,8 +322,27 @@ public sealed class LibraryUiTests : IDisposable
     private readonly MemorySettingsStore _store = new();
     private readonly ListLogger _log = new();
 
-    private AppHost Host(MusicLibrary? lib, Func<SettingsViewModel, Task<bool>> show, bool withPicker = true, bool withDialogs = true) =>
-        new(_master, _cue, _store, _log, _time, show, lib, withDialogs ? _dialogs : null, withPicker ? () => Task.FromResult<string?>(Path.Combine(_dir, "music2")) : null);
+    private AppHost Host(
+        MusicLibrary? lib,
+        Func<SettingsViewModel, Task<bool>> show,
+        bool withPicker = true,
+        bool withDialogs = true,
+        Action<Action>? post = null) =>
+        new(new AppHostOptions
+        {
+            MasterDevice = _master,
+            CueDevice = _cue,
+            Settings = _store,
+            Logger = _log,
+            Time = _time,
+            Dialogs = new FakeDialogs { Settings = show },
+            CreateUpdateClient = _ => new FakeUpdateClient(),
+            RequestShutdown = () => { },
+            Post = post ?? (action => action()),
+            Library = lib,
+            LibraryDialogs = withDialogs ? _dialogs : null,
+            PickLibraryFolder = withPicker ? () => Task.FromResult<string?>(Path.Combine(_dir, "music2")) : null,
+        });
 
     [Fact]
     public async Task 起動時にライブラリを作り登録フォルダを調べる()
@@ -347,7 +366,7 @@ public sealed class LibraryUiTests : IDisposable
     {
         var posted = new List<Action>();
         var lib = NewLibrary();
-        using var host = new AppHost(_master, _cue, _store, _log, _time, _ => Task.FromResult(false), lib, _dialogs, null, posted.Add);
+        using var host = Host(lib, _ => Task.FromResult(false), withPicker: false, post: posted.Add);
         var main = host.Start();
 
         lib.Tracks.Add(Song("a.mp3"), TrackTags.FromFileName("a.mp3"), TrackSources.Local);

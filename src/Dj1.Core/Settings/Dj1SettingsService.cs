@@ -19,6 +19,9 @@ public sealed class Dj1SettingsService
     /// <summary>ライブラリの節の名前</summary>
     public const string LibrarySection = "library";
 
+    /// <summary>全体の節の名前</summary>
+    public const string GeneralSection = "general";
+
     private readonly ISettingsStore _store;
 
     /// <summary>作成する。</summary>
@@ -35,6 +38,7 @@ public sealed class Dj1SettingsService
         Deck = _store.Load<DeckSettings>(DeckSection),
         Display = _store.Load<DisplaySettings>(DisplaySection),
         Library = _store.Load<LibrarySettings>(LibrarySection),
+        General = _store.Load<GeneralSettings>(GeneralSection),
     });
 
     /// <summary>保存する（範囲外の値は直してから保存する）。</summary>
@@ -46,6 +50,7 @@ public sealed class Dj1SettingsService
         _store.Save(DeckSection, s.Deck);
         _store.Save(DisplaySection, s.Display);
         _store.Save(LibrarySection, s.Library);
+        _store.Save(GeneralSection, s.General);
         _store.Flush();
     }
 }

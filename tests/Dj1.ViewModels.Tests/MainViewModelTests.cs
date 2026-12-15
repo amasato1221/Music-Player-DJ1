@@ -1,5 +1,6 @@
 using Dj1.Core.Settings;
 using Dj1.Tests.Shared;
+using MusicSoftware.Core.Update;
 
 namespace Dj1.ViewModels.Tests;
 
@@ -176,5 +177,100 @@ public class MainViewModelTests
         var deck = new DeckSlotViewModel(3);
         Assert.Equal("デッキ 3", deck.Title);
         Assert.Equal("デッキ 3（準備中）", deck.AccessibleName);
+    }
+
+    [Theory]
+    [InlineData("0.1.0", "DJ1")]
+    [InlineData("0.2.0-beta.1", "DJ1（開発者版）")]
+    public void 版数でタイトルを決める(string version, string expected)
+    {
+        var vm = Create();
+        Assert.Equal("DJ1", vm.WindowTitle);
+        vm.SetAppVersion(version);
+        Assert.Equal(expected, vm.WindowTitle);
+    }
+
+    [Theory]
+    [InlineData(UpdateState.Idle, "", false, false)]
+    [InlineData(UpdateState.UpToDate, "", false, false)]
+    [InlineData(UpdateState.Failed, "", false, false)]
+    [InlineData(UpdateState.NotInstalled, "", false, false)]
+    [InlineData(UpdateState.Downloading, "文", true, false)]
+    [InlineData(UpdateState.ReadyToApply, "文", true, true)]
+    [InlineData(UpdateState.Applying, "文", true, false)]
+    public void 上部バーにはダウンロード中と準備完了と適用中だけ出す(UpdateState state, string expectedText, bool hasText, bool ready)
+    {
+        var vm = Create();
+        vm.SetUpdateStatus(state, "文");
+        Assert.Equal(expectedText, vm.UpdateText);
+        Assert.Equal(hasText, vm.HasUpdateText);
+        Assert.Equal(ready, vm.IsUpdateReady);
+    }
+
+    [Fact]
+    public void 更新の文がnullなら空にする()
+    {
+        var vm = Create();
+        vm.SetUpdateStatus(UpdateState.Downloading, null);
+        Assert.False(vm.HasUpdateText);
+    }
+
+    /// <summary>再起動して更新の押せる条件（複数条件網羅: 準備完了 × 演奏中）</summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    public void 再起動して更新は準備完了で演奏中でないときだけ押せる(bool ready, bool performing, bool expected)
+    {
+        var vm = Create();
+        int raised = 0;
+        vm.RestartToUpdateCommand.CanExecuteChanged += (_, _) => raised++;
+        vm.SetUpdateStatus(ready ? UpdateState.ReadyToApply : UpdateState.Idle, "文");
+        vm.IsPerforming = performing;
+        vm.IsPerforming = performing;   // 同じ値では知らせない
+        Assert.Equal(expected, vm.CanRestartToUpdate);
+        Assert.Equal(expected, vm.RestartToUpdateCommand.CanExecute(null));
+        Assert.Equal((ready ? 1 : 0) + (performing ? 1 : 0), raised);
+    }
+
+    [Fact]
+    public void 再起動して更新とヘルプを知らせる()
+    {
+        var vm = Create();
+        int restart = 0;
+        int help = 0;
+        vm.RestartToUpdateRequested += (_, _) => restart++;
+        vm.HelpRequested += (_, _) => help++;
+        vm.SetUpdateStatus(UpdateState.ReadyToApply, "文");
+        vm.RestartToUpdateCommand.Execute(null);
+        vm.OpenHelpCommand.Execute(null);
+        Assert.Equal(1, restart);
+        Assert.Equal(1, help);
+    }
+
+    [Fact]
+    public void 聞き手がいなくても再起動とヘルプの操作で落ちない()
+    {
+        var vm = Create();
+        vm.SetUpdateStatus(UpdateState.ReadyToApply, "文");
+        vm.RestartToUpdateCommand.Execute(null);
+        vm.OpenHelpCommand.Execute(null);
+    }
+
+    [Fact]
+    public void お知らせを出して閉じる()
+    {
+        var vm = Create();
+        Assert.False(vm.HasNoticeText);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm.NoticeText = "送りました";
+        vm.NoticeText = "送りました";   // 同じ文では知らせない
+        Assert.True(vm.HasNoticeText);
+        vm.DismissNoticeCommand.Execute(null);
+        Assert.Null(vm.NoticeText);
+        Assert.False(vm.HasNoticeText);
+        Assert.Equal(2, changed.Count(n => n == nameof(MainViewModel.HasNoticeText)));
     }
 }
