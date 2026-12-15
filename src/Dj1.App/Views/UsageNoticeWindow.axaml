@@ -1,0 +1,32 @@
+<!--
+  初回の利用上の注意（W-07）。「同意する」で使い始め、「同意しない」・× で終了する（画面遷移図 2章）。
+-->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Dj1.ViewModels"
+        xmlns:h="using:MusicSoftware.Core.Help"
+        x:Class="Dj1.App.Views.UsageNoticeWindow"
+        x:DataType="vm:UsageNoticeViewModel"
+        Title="{Binding Title}"
+        Width="640" Height="520" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16" RowSpacing="12">
+    <TextBlock Text="{Binding Lead}" TextWrapping="Wrap" />
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl x:Name="NoticeList" ItemsSource="{Binding Notices}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="h:UsageNotice">
+            <StackPanel Spacing="4" Margin="0,0,0,12">
+              <TextBlock Text="{Binding Title}" FontWeight="Bold" />
+              <TextBlock Text="{Binding Body}" TextWrapping="Wrap" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="DeclineButton" Content="同意しない（終了）" IsCancel="True" />
+      <Button x:Name="AgreeButton" Content="同意する" IsDefault="True" />
+    </StackPanel>
+  </Grid>
+</Window>

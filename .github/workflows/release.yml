@@ -1,0 +1,292 @@
+# 手動で実行（またはタグ v0.1.0 などを push）すると、Windows・Mac（Intel・Apple シリコン）のインストーラーと
+# 更新パッケージを作って、同じ GitHub Release に公開する。3つとも作れたときだけ公開する（途中で失敗したら何も公開しない）。
+# 公開されたリリースは、インストール済みの DJ1 が起動時に見つけて自動で更新する（基本設計書 8章）。
+# リリースは本人の指示があったときだけ行う（docs/リリース手順.md）。
+#
+# 版数の形で、公開する系統が決まる（P1 と同じ決まり）。
+# - 安定版  0.1.0         … release ブランチの中のコミットだけ。通常のリリース。CHANGELOG.md の項目が必須。
+#                           安定版の利用者と開発者版の利用者の両方に届く。
+# - 開発者版 0.1.0-beta.1 … main ブランチの中のコミットだけ。プレリリース。開発者版の利用者だけに届く。
+#
+# Velopack のチャネル（Dj1UpdateFeeds と同じ名前。Windows の開発者版は P1 と違い win-dev）
+#   Windows               安定版 win        開発者版 win-dev
+#   Mac（Intel）          安定版 osx-x64    開発者版 osx-x64-dev
+#   Mac（Apple シリコン） 安定版 osx-arm64  開発者版 osx-arm64-dev
+# 安定版は安定版と開発者版の両方のチャネルに入れる（開発者版の利用者にも安定版が届くように）。
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '公開するバージョン（安定版 0.1.0 は release ブランチ、開発者版 0.1.0-beta.1 は main ブランチを選んで実行。先頭の v は付けない）'
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  PACK_ID: MusicPlayerDJ1
+  PACK_TITLE: DJ1
+  APP_PROJECT: src/Dj1.App/Dj1.App.csproj
+  # Windows の実行ファイル名と、Mac の .app の中で起動する実行ファイルの名前（AssemblyName）
+  WIN_MAIN_EXE: Dj1.exe
+  MAC_MAIN_EXE: Dj1
+  # Velopack のライブラリ（Directory.Packages.props）と同じ版にする
+  VPK_VERSION: 1.2.161
+  # Avalonia のビルド時の利用統計を送らない
+  AVALONIA_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  # ── 1. 版数・系統を決め、公開してよいブランチのコミットかを確かめ、更新内容（リリースノート）を作る ──
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+      stable: ${{ steps.version.outputs.stable }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 公開してよいブランチの中のコミットかを確かめるため、履歴とタグをすべて取る
+          fetch-depth: 0
+
+      - name: バージョンと系統（安定版／開発者版）を決める
+        id: version
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") { $v = "${{ github.event.inputs.version }}" }
+          else { $v = "${{ github.ref_name }}".TrimStart('v') }
+          if ($v -match '^\d+\.\d+\.\d+$') { $stable = $true; $branch = 'release' }
+          elseif ($v -match '^\d+\.\d+\.\d+-beta\.\d+$') { $stable = $false; $branch = 'main' }
+          else { throw "バージョンの形式が正しくありません: $v（安定版は 0.1.0、開発者版は 0.1.0-beta.1 の形）" }
+          # 安定版は release ブランチ、開発者版は main ブランチに入っているコミットからだけ公開する
+          git fetch origin "+refs/heads/${branch}:refs/remotes/origin/${branch}"
+          if ($LASTEXITCODE -ne 0) { throw "$branch ブランチが見つかりません（初めての安定版の前に main から release ブランチを作ってください）。" }
+          git merge-base --is-ancestor $env:GITHUB_SHA "origin/$branch"
+          if ($LASTEXITCODE -ne 0) {
+            $kind = if ($stable) { '安定版' } else { '開発者版' }
+            throw "$kind（$v）は $branch ブランチに入っているコミットからだけ公開できます。実行するブランチ（またはタグを付けたコミット）を確かめてください。"
+          }
+          "value=$v" >> $env:GITHUB_OUTPUT
+          "stable=$($stable.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+
+      - name: CHANGELOG.md からこの版の更新内容を取り出す（安定版）
+        if: steps.version.outputs.stable == 'true'
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.value }}"
+          $lines = Get-Content CHANGELOG.md -Encoding utf8
+          $notes = @(); $inSection = $false
+          foreach ($line in $lines) {
+            if ($line -match '^##\s') {
+              if ($inSection) { break }
+              $inSection = $line -match "^##\s+v?$([regex]::Escape($v))(\s|$)"
+              continue
+            }
+            if ($inSection) { $notes += $line }
+          }
+          if ($notes.Count -eq 0 -or -not ($notes -join '').Trim()) { throw "CHANGELOG.md に $v の項目がありません。先に書いてください。" }
+          ($notes -join "`n").Trim() | Set-Content release-notes.md -Encoding utf8
+
+      - name: 開発者版の更新内容を作る（前の版からマージした PR の一覧。CHANGELOG.md は不要）
+        if: steps.version.outputs.stable != 'true'
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.value }}"
+          $sha = "$env:GITHUB_SHA".Substring(0, 7)
+          $notes = @("開発者向けのプレビュー版です（main の $sha）。不具合が残っていることがあります。", "")
+          $prev = git describe --tags --abbrev=0 --exclude "v$v" HEAD 2>$null
+          if ($LASTEXITCODE -eq 0 -and $prev) {
+            $titles = @(git log "$prev..HEAD" --merges --first-parent --pretty=format:'%b' | Where-Object { $_.Trim() } | ForEach-Object { "- $($_.Trim())" })
+            if ($titles.Count -gt 0) { $notes += "### $prev からの変更"; $notes += $titles }
+          }
+          ($notes -join "`n").Trim() | Set-Content release-notes.md -Encoding utf8
+          # 前の版のタグがない（git describe が失敗した）ときも、この手順は成功にする
+          exit 0
+
+      - name: 更新内容を後のジョブへ渡す
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+
+  # ── 2. Windows 版を作る（公開はまだしない）──
+  windows:
+    needs: prepare
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      STABLE: ${{ needs.prepare.outputs.stable }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: 更新内容を受け取る
+        uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+
+      - name: .NET 10 を準備
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: テスト（失敗したら公開しない）
+        run: dotnet test Dj1.slnx -c Release
+
+      - name: アプリを発行（.NET 同梱、64bit。net10.0-windows は Windows 用の部品を使うビルド）
+        run: dotnet publish ${{ env.APP_PROJECT }} -c Release -f net10.0-windows -r win-x64 --self-contained true -p:Version=${{ env.VERSION }} -o publish
+
+      - name: Velopack のツールを準備
+        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
+
+      - name: 前回の安定版を取得（差分の更新パッケージを作るため。安定版のときだけ。初回はないので失敗してよい）
+        if: env.STABLE == 'true'
+        continue-on-error: true
+        run: vpk download github --channel win --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      # 安定版のときは取得しない（main で先に出した開発者版の方が版数が大きいと、安定版のパッケージを作れないため）
+      - name: 前回の開発者版を取得（差分の更新パッケージを作るため。開発者版のときだけ。初回はないので失敗してよい）
+        if: env.STABLE != 'true'
+        continue-on-error: true
+        run: vpk download github --channel win-dev --pre --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      - name: インストーラーと更新パッケージを作成（安定版のチャネル win）
+        if: env.STABLE == 'true'
+        run: vpk pack --channel win --packId ${{ env.PACK_ID }} --packVersion ${{ env.VERSION }} --packDir publish --mainExe ${{ env.WIN_MAIN_EXE }} --packTitle "${{ env.PACK_TITLE }}" --icon src/Dj1.App/Assets/app.ico --releaseNotes release-notes.md
+
+      # 安定版も開発者版のチャネルに入れて、開発者版の利用者に安定版が届くようにする（ファイル名に -win-dev が付くので混ざらない）
+      - name: インストーラーと更新パッケージを作成（開発者版のチャネル win-dev）
+        run: vpk pack --channel win-dev --packId ${{ env.PACK_ID }} --packVersion ${{ env.VERSION }} --packDir publish --mainExe ${{ env.WIN_MAIN_EXE }} --packTitle "${{ env.PACK_TITLE }}" --icon src/Dj1.App/Assets/app.ico --releaseNotes release-notes.md
+
+      - name: 作ったファイルを公開のジョブへ渡す
+        uses: actions/upload-artifact@v4
+        with:
+          name: releases-windows
+          path: Releases
+
+  # ── 3. Mac 版を作る（Intel 用と Apple シリコン用。公開はまだしない）──
+  mac:
+    needs: prepare
+    strategy:
+      # 片方が失敗したら、もう片方も止める（どちらかが欠けたまま公開しないため）
+      fail-fast: true
+      matrix:
+        include:
+          - rid: osx-x64          # Intel Mac（利用者の Mac。macOS 15 まで）
+            runner: macos-15-intel
+            channel: osx-x64
+          - rid: osx-arm64        # Apple シリコン
+            runner: macos-latest
+            channel: osx-arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      STABLE: ${{ needs.prepare.outputs.stable }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: 更新内容を受け取る
+        uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+
+      - name: .NET 10 を準備
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: テスト（失敗したら公開しない）
+        run: dotnet test Dj1.slnx -c Release
+
+      - name: アプリを発行（.NET 同梱。net10.0 は Mac 用の部品を使うビルド）
+        run: dotnet publish "$APP_PROJECT" -c Release -f net10.0 -r ${{ matrix.rid }} --self-contained true -p:Version="$VERSION" -o publish
+
+      - name: Info.plist を作る
+        run: build/mac/make-info-plist.sh --version "$VERSION" --executable "$MAC_MAIN_EXE" --output mac-out/Info.plist
+
+      - name: Velopack のツールを準備
+        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
+
+      - name: 前回の安定版を取得（差分の更新パッケージを作るため。安定版のときだけ。初回はないので失敗してよい）
+        if: env.STABLE == 'true'
+        continue-on-error: true
+        run: vpk download github --channel ${{ matrix.channel }} --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 前回の開発者版を取得（差分の更新パッケージを作るため。開発者版のときだけ。初回はないので失敗してよい）
+        if: env.STABLE != 'true'
+        continue-on-error: true
+        run: vpk download github --channel ${{ matrix.channel }}-dev --pre --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      # 署名は無料のアドホック署名だけ（--signAppIdentity "-"）。公証はしない（P1 と同じ）
+      - name: インストーラーと更新パッケージを作成（安定版のチャネル）
+        if: env.STABLE == 'true'
+        run: >-
+          vpk pack --channel ${{ matrix.channel }} --packId "$PACK_ID" --packVersion "$VERSION" --packDir publish
+          --mainExe "$MAC_MAIN_EXE" --packTitle "$PACK_TITLE" --icon build/mac/Dj1.icns --plist mac-out/Info.plist
+          --signAppIdentity "-" --signEntitlements build/mac/Dj1.entitlements --releaseNotes release-notes.md
+
+      - name: インストーラーと更新パッケージを作成（開発者版のチャネル）
+        run: >-
+          vpk pack --channel ${{ matrix.channel }}-dev --packId "$PACK_ID" --packVersion "$VERSION" --packDir publish
+          --mainExe "$MAC_MAIN_EXE" --packTitle "$PACK_TITLE" --icon build/mac/Dj1.icns --plist mac-out/Info.plist
+          --signAppIdentity "-" --signEntitlements build/mac/Dj1.entitlements --releaseNotes release-notes.md
+
+      - name: 作ったファイルを公開のジョブへ渡す
+        uses: actions/upload-artifact@v4
+        with:
+          name: releases-${{ matrix.rid }}
+          path: Releases
+
+  # ── 4. 全部そろったら、同じ GitHub Release に公開する ──
+  publish:
+    needs: [prepare, windows, mac]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      STABLE: ${{ needs.prepare.outputs.stable }}
+      REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: .NET 10 を準備
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Velopack のツールを準備
+        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
+
+      - name: 作ったファイルを1つのフォルダに集める
+        uses: actions/download-artifact@v4
+        with:
+          pattern: releases-*
+          path: Releases
+          merge-multiple: true
+
+      # 最初の1回でリリースを作り、残りのチャネルは --merge で同じリリースに足す（ファイル名にチャネル名が付くので混ざらない）
+      - name: GitHub Releases に公開（安定版。通常のリリース）
+        if: env.STABLE == 'true'
+        run: |
+          set -euo pipefail
+          name="$PACK_TITLE $VERSION"
+          vpk "[win]" upload github --channel win --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
+          vpk "[win]" upload github --channel win-dev --merge --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
+          for ch in osx-x64 osx-x64-dev osx-arm64 osx-arm64-dev; do
+            vpk "[osx]" upload github --channel "$ch" --merge --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
+          done
+
+      - name: GitHub Releases に公開（開発者版。プレリリース）
+        if: env.STABLE != 'true'
+        run: |
+          set -euo pipefail
+          name="$PACK_TITLE $VERSION（開発者版）"
+          vpk "[win]" upload github --channel win-dev --pre --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
+          for ch in osx-x64-dev osx-arm64-dev; do
+            vpk "[osx]" upload github --channel "$ch" --merge --pre --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
+          done

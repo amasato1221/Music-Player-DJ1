@@ -9,7 +9,8 @@
         xmlns:sc="using:MusicSoftware.Shared.Avalonia.Controls"
         x:Class="Dj1.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Title="DJ1"
+        Title="{Binding WindowTitle}"
+        Icon="avares://Dj1/Assets/app.ico"
         Width="1600" Height="900" MinWidth="1280" MinHeight="720"
         WindowStartupLocation="CenterScreen">
   <Window.DataTemplates>
@@ -92,8 +93,8 @@
 
     <!-- 1. 上部バー -->
     <Border Classes="panel" Padding="8,0" x:Name="TopBar">
-      <DockPanel LastChildFill="False">
-        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <TextBlock Classes="logo" Text="DJ1" />
           <StackPanel Orientation="Horizontal">
             <Button x:Name="TwoDecksButton" Classes="choice" Classes.selected="{Binding IsTwoDecks}" Content="2 デッキ"
@@ -112,13 +113,32 @@
           <Button x:Name="FxButton" Classes="choice" Classes.selected="{Binding IsFxOpen}" Content="FX" Command="{Binding ToggleFxCommand}"
                   ToolTip.Tip="エフェクトの帯を開く・閉じる" />
         </StackPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-          <TextBlock x:Name="OutputStatus" Text="{Binding OutputText}" Classes="dim" VerticalAlignment="Center" />
+        <!-- 真ん中: お知らせ（前回の異常終了を送ったときなど）と更新の帯（W-08）。狭いときは文を「…」で縮める -->
+        <Grid Grid.Column="1" ColumnDefinitions="*,*" ColumnSpacing="8" Margin="12,0" VerticalAlignment="Center">
+          <DockPanel x:Name="NoticeBanner" IsVisible="{Binding HasNoticeText}" HorizontalAlignment="Right">
+            <Button x:Name="DismissNoticeButton" DockPanel.Dock="Right" Content="×" Width="28" Padding="0" HorizontalContentAlignment="Center" Margin="4,0,0,0" Command="{Binding DismissNoticeCommand}"
+                    ToolTip.Tip="お知らせを閉じる" AutomationProperties.Name="お知らせを閉じる" />
+            <TextBlock x:Name="NoticeText" Text="{Binding NoticeText}" Classes="warning" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding NoticeText}" VerticalAlignment="Center" />
+          </DockPanel>
+          <!-- 更新の帯はダウンロード中・準備完了・適用中だけ出す。演奏中は「再起動して更新」を押せない -->
+          <DockPanel x:Name="UpdateBanner" Grid.Column="1" IsVisible="{Binding HasUpdateText}" HorizontalAlignment="Right">
+            <Button x:Name="RestartToUpdateButton" DockPanel.Dock="Right" Content="再起動して更新" Margin="6,0,0,0" IsVisible="{Binding IsUpdateReady}"
+                    Command="{Binding RestartToUpdateCommand}" ToolTip.Tip="終了して更新し、起動し直します（演奏中は押せません）" />
+            <TextBlock x:Name="UpdateText" Text="{Binding UpdateText}" Classes="dim" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding UpdateText}" VerticalAlignment="Center" />
+          </DockPanel>
+        </Grid>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <TextBlock x:Name="OutputStatus" Text="{Binding OutputText}" Classes="dim" VerticalAlignment="Center" MaxWidth="300" TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding OutputText}" />
           <TextBlock x:Name="Clock" Text="{Binding ClockText}" VerticalAlignment="Center" FontFamily="monospace" />
           <Button x:Name="SettingsButton" Content="設定" Command="{Binding OpenSettingsCommand}"
                   ToolTip.Tip="設定（Ctrl+,）" AutomationProperties.Name="設定" />
+          <Button x:Name="HelpButton" Content="ヘルプ" Command="{Binding OpenHelpCommand}"
+                  ToolTip.Tip="バージョン情報・利用上の注意（F1）" AutomationProperties.Name="ヘルプ" />
         </StackPanel>
-      </DockPanel>
+      </Grid>
     </Border>
 
     <!-- FX の帯（v0.6 で中身を入れる） -->
