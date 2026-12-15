@@ -1,4 +1,6 @@
+using Dj1.Engine.Decks;
 using Dj1.Engine.Signals;
+using MusicSoftware.Audio.Platform;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 
@@ -26,13 +28,30 @@ public sealed class DjEngine
     private readonly MixingSampleProvider _master = new(MixFormat) { ReadFully = true };
     private readonly MixingSampleProvider _cue = new(MixFormat) { ReadFully = true };
 
-    /// <summary>作成する（ミキサーを 2 つの出口につなぐ）。</summary>
+    /// <summary>作成する（ミキサーを 2 つの出口につなぐ）。曲の読み込みは WAV・AIFF だけ（テスト用）。</summary>
     public DjEngine()
+        : this(new PlatformTrackDecoder(BasicAudioFileReaders.Instance))
     {
+    }
+
+    /// <summary>作成する（デッキ 1〜4 をミキサーのチャンネル 1〜4 に、ミキサーを 2 つの出口につなぐ）。</summary>
+    /// <param name="decoder">デッキの曲の読み込み</param>
+    public DjEngine(ITrackDecoder decoder)
+    {
+        ArgumentNullException.ThrowIfNull(decoder);
         Mixer = new DjMixer();
+        Decks = [.. Enumerable.Range(1, DjMixer.ChannelCount).Select(n => new DeckPlayer(n, decoder))];
+        for (int i = 0; i < Decks.Count; i++)
+        {
+            Mixer.Channels[i].Source = Decks[i];
+        }
+
         _master.AddMixerInput(Mixer.MasterOutput);
         _cue.AddMixerInput(Mixer.CueOutput);
     }
+
+    /// <summary>デッキ 1〜4（デッキ n はミキサーのチャンネル n につながっている）</summary>
+    public IReadOnlyList<DeckPlayer> Decks { get; }
 
     /// <summary>ミキサー（チャンネル 1〜4・クロスフェーダー・マスター・試聴）</summary>
     public DjMixer Mixer { get; }

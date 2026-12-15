@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Dj1.Core\Dj1.Core.csproj" />
     <ProjectReference Include="..\..\external\p1\src\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
+    <PackageReference Include="SoundTouch.Net" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Dj1.Engine.Tests" />

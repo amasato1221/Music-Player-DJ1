@@ -2,7 +2,7 @@ using Dj1.Engine.Mixing;
 
 namespace Dj1.Engine.Tests;
 
-/// <summary>エンジンの出口（テスト仕様書 T-E15〜E17）。</summary>
+/// <summary>エンジンの出口（土台_テスト仕様書 T-E15〜E17）とデッキのつなぎ（デッキ_テスト仕様書 3.4）。</summary>
 public class DjEngineTests
 {
     [Fact]
@@ -64,5 +64,36 @@ public class DjEngineMixerTests
         engine.CueBus.Read(buf);
         Assert.All(buf, v => Assert.Equal(0.25f, v, 5));
         Assert.Equal(0, engine.ActiveInputCount(OutputTarget.Cue));
+    }
+
+    [Fact]
+    public async Task デッキ4台がミキサーのチャンネルにつながりマスターから鳴る()
+    {
+        Assert.Throws<ArgumentNullException>(() => new DjEngine(null!));
+        var decoder = new Decks.FakeDecoder();
+        var engine = new DjEngine(decoder);
+        Assert.Equal(4, engine.Decks.Count);
+        for (int i = 0; i < 4; i++)
+        {
+            Assert.Equal(i + 1, engine.Decks[i].Number);
+            Assert.Same(engine.Decks[i], engine.Mixer.Channels[i].Source);
+        }
+
+        var deck = engine.Decks[0];
+        Assert.Equal(Dj1.Engine.Decks.LoadStatus.Loaded, (await deck.LoadAsync("a.wav")).Status);
+        var buf = new float[9600];
+        engine.MasterBus.Read(buf);
+        deck.PlayPause();
+        engine.MasterBus.Read(buf);
+        engine.MasterBus.Read(buf);
+        Assert.Contains(buf, v => v != 0f);
+        Assert.Equal(Dj1.Engine.Decks.DeckState.Playing, deck.State);
+    }
+
+    [Fact]
+    public void 引数なしで作るとWAVとAIFFを読むデッキになる()
+    {
+        var engine = new DjEngine();
+        Assert.Equal(4, engine.Decks.Count);
     }
 }
