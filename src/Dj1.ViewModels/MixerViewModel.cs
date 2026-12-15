@@ -1,10 +1,12 @@
+using System.Globalization;
 using Dj1.Engine.Mixing;
 using MusicSoftware.Core.ViewModels;
 
 namespace Dj1.ViewModels;
 
 /// <summary>
-/// ミキサー欄の中身（F-31〜F-34）。チャンネル 4 本・クロスフェーダー・マスター音量・試聴の混ぜ具合・ヘッドホン音量・メーター。
+/// ミキサー欄と FX の帯の中身（F-31〜F-36）。チャンネル 4 本・クロスフェーダー・マスター音量・試聴の混ぜ具合・ヘッドホン音量・メーター、
+/// エフェクト FX1・FX2、ワンタッチエフェクトの種類。
 /// </summary>
 public sealed class MixerViewModel : ObservableObject
 {
@@ -16,13 +18,22 @@ public sealed class MixerViewModel : ObservableObject
     private double _masterMeterRight;
     private bool _isLimiting;
     private bool _showKnobs = true;
+    private double _shownBpm = double.NaN;
 
     /// <summary>作成する。</summary>
     /// <param name="mixer">エンジンのミキサー</param>
     public MixerViewModel(DjMixer mixer)
     {
         _mixer = mixer ?? throw new ArgumentNullException(nameof(mixer));
-        Channels = mixer.Channels.Select(c => new MixerChannelViewModel(c)).ToArray();
+        Channels = mixer.Channels.Select(c => new MixerChannelViewModel(c, () => _mixer.ColorFx)).ToArray();
+        Fx1 = new FxUnitViewModel(mixer.Fx1);
+        Fx2 = new FxUnitViewModel(mixer.Fx2);
+        CycleColorFxCommand = new RelayCommand(() => ColorFx = ColorFx switch
+        {
+            ColorFxType.Filter => ColorFxType.Echo,
+            ColorFxType.Echo => ColorFxType.Noise,
+            _ => ColorFxType.Filter,
+        });
         SetCurveCommand = new RelayCommand(
             p =>
             {
@@ -52,6 +63,40 @@ public sealed class MixerViewModel : ObservableObject
 
     /// <summary>チャンネル 4</summary>
     public MixerChannelViewModel Channel4 => Channels[3];
+
+    /// <summary>エフェクト FX1</summary>
+    public FxUnitViewModel Fx1 { get; }
+
+    /// <summary>エフェクト FX2</summary>
+    public FxUnitViewModel Fx2 { get; }
+
+    /// <summary>ワンタッチエフェクトの種類</summary>
+    public ColorFxType ColorFx
+    {
+        get => _mixer.ColorFx;
+        set
+        {
+            if (_mixer.ColorFx != value)
+            {
+                _mixer.ColorFx = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ColorFxText));
+                foreach (var channel in Channels)
+                {
+                    channel.RaiseColorChanged();
+                }
+            }
+        }
+    }
+
+    /// <summary>ワンタッチエフェクトの表示名</summary>
+    public string ColorFxText => MixerFormat.ColorName(ColorFx);
+
+    /// <summary>ワンタッチエフェクトを フィルター → エコー → ノイズ → フィルター… の順に変える</summary>
+    public RelayCommand CycleColorFxCommand { get; }
+
+    /// <summary>エフェクトの拍に使うテンポの表示（例「BPM 120.0」）</summary>
+    public string BpmText => "BPM " + _mixer.Bpm.ToString("0.0", CultureInfo.InvariantCulture);
 
     /// <summary>クロスフェーダー（-1 = A だけ〜+1 = B だけ）</summary>
     public double Crossfader
@@ -161,6 +206,11 @@ public sealed class MixerViewModel : ObservableObject
         MasterMeterLeft = MixerFormat.NextMeter(MasterMeterLeft, _mixer.MasterMeterLeft.Take());
         MasterMeterRight = MixerFormat.NextMeter(MasterMeterRight, _mixer.MasterMeterRight.Take());
         IsLimiting = _mixer.LimiterReduction.Take() >= LimitingThreshold;
+        if (_mixer.Bpm != _shownBpm)
+        {
+            _shownBpm = _mixer.Bpm;
+            OnPropertyChanged(nameof(BpmText));
+        }
     }
 
     /// <summary>

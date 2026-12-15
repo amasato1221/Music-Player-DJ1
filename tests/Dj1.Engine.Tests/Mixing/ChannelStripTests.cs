@@ -105,6 +105,8 @@ public class ChannelStripTests
         var buf = new float[8];
         Assert.True(s.ReadPreFader(buf));
         Assert.Equal(new[] { 0.5f, 0.5f, 0.5f, 0.5f, 0f, 0f, 0f, 0f }, buf);
+        Assert.Equal(0f, s.Meter.Take());
+        s.Measure(buf);
         Assert.Equal(0.5f, s.Meter.Take());
     }
 

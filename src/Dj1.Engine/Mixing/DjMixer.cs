@@ -1,9 +1,10 @@
+using Dj1.Engine.Fx;
 using NAudio.Wave;
 
 namespace Dj1.Engine.Mixing;
 
 /// <summary>
-/// ミキサー（詳細設計書 3.3・3.4）。4 本のチャンネル → クロスフェーダー → マスター音量 → リミッター → マスター、
+/// ミキサー（詳細設計書 3.3〜3.5）。4 本のチャンネル（FX1・FX2 を含む）→ クロスフェーダー →（マスターの FX）→ マスター音量 → リミッター → マスター、
 /// と、試聴ボタンがオンのチャンネル（フェーダー手前）とマスターを混ぜた試聴（ヘッドホン）を、1 回の読み出しで同時に作る。
 /// マスター出力が <see cref="MasterOutput"/> を読むたびに動き、試聴は <see cref="CueOutput"/> から取り出す。
 /// </summary>
@@ -23,6 +24,8 @@ public sealed class DjMixer
     private volatile float _masterVolume = 1f;
     private volatile float _cueMix;
     private volatile float _headphoneVolume = 0.8f;
+    private volatile ColorFxType _colorFx = ColorFxType.Filter;
+    private double _bpm = FxCatalog.DefaultBpm;
     private float _appliedMaster = -1f;
     private float[] _master = [];
     private float[] _cue = [];
@@ -43,6 +46,29 @@ public sealed class DjMixer
 
     /// <summary>クロスフェーダー</summary>
     public Crossfader Crossfader { get; } = new();
+
+    /// <summary>エフェクト FX1</summary>
+    public FxUnit Fx1 { get; } = new(1);
+
+    /// <summary>エフェクト FX2</summary>
+    public FxUnit Fx2 { get; } = new(2);
+
+    /// <summary>チャンネルのワンタッチエフェクトの種類（全チャンネル共通。決められた値以外はフィルター）</summary>
+    public ColorFxType ColorFx
+    {
+        get => _colorFx;
+        set => _colorFx = Enum.IsDefined(value) ? value : ColorFxType.Filter;
+    }
+
+    /// <summary>
+    /// マスターのテンポ（エフェクトの拍の長さに使う。40〜300 に寄せ、NaN は 120）。
+    /// SYNC（v0.3）がつながるまでは 120 のまま。
+    /// </summary>
+    public double Bpm
+    {
+        get => Volatile.Read(ref _bpm);
+        set => Volatile.Write(ref _bpm, FxCatalog.ClampBpm(value));
+    }
 
     /// <summary>マスター音量（0〜1、2 乗のカーブ。NaN は 0）</summary>
     public float MasterVolume
@@ -104,13 +130,20 @@ public sealed class DjMixer
         mix.Clear();
         cue.Clear();
         bool anyCue = false;
+        var color = _colorFx;
+        double bpm = Bpm;
 
-        foreach (var strip in Channels)
+        for (int index = 0; index < Channels.Count; index++)
         {
-            if (!strip.ReadPreFader(channel))
+            var strip = Channels[index];
+            if (!strip.ReadPreFader(channel, color, bpm))
             {
                 continue;
             }
+
+            Fx1.Process(index, channel, bpm);
+            Fx2.Process(index, channel, bpm);
+            strip.Measure(channel);
 
             if (strip.CueOn)
             {
@@ -124,6 +157,8 @@ public sealed class DjMixer
             strip.AddPostFader(channel, Crossfader, mix);
         }
 
+        Fx1.Process(FxSlot.TargetCount - 1, mix, bpm);
+        Fx2.Process(FxSlot.TargetCount - 1, mix, bpm);
         float masterGain = MixerCurves.FaderToAmplitude(_masterVolume);
         ChannelStrip.Ramp(mix, _appliedMaster < 0f ? masterGain : _appliedMaster, masterGain);
         _appliedMaster = masterGain;

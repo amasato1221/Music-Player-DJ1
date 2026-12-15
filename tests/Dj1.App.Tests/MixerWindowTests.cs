@@ -202,6 +202,14 @@ public class MixerWindowTests
             }
 
             Assert.True(InChannel<Slider>(w, n, "VolumeFader").Bounds.Height >= 30, "音量フェーダーが短すぎます");
+            var knobs = InChannel<Grid>(w, n, "Knobs");
+            if (knobs.IsVisible)
+            {
+                // フェーダーがつまみの名前に重ならない
+                double knobsBottom = knobs.TranslatePoint(new Point(0, knobs.Bounds.Height), w)!.Value.Y;
+                double faderTop = InChannel<Slider>(w, n, "VolumeFader").TranslatePoint(default, w)!.Value.Y;
+                Assert.True(faderTop >= knobsBottom - 0.5, $"チャンネル {n} のフェーダーがつまみに重なっています（{faderTop} < {knobsBottom}）");
+            }
         }
 
         Ui.Flush();

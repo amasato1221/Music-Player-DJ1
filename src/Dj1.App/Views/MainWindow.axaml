@@ -30,6 +30,52 @@
         </Grid>
       </Border>
     </DataTemplate>
+    <!-- エフェクトの系統 1 つ（F-35）。ON・枠 3 つ（種類とつまみ）・拍の長さ・かける先・濃さ -->
+    <DataTemplate DataType="vm:FxUnitViewModel">
+      <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.Name="{Binding Title}">
+        <Button x:Name="FxOnButton" Classes="mini fxon" Classes.on="{Binding On}" Content="{Binding Title}" Command="{Binding ToggleOnCommand}"
+                ToolTip.Tip="エフェクトのオン・オフ" AutomationProperties.Name="{Binding Title, StringFormat='{}{0} オン・オフ'}" />
+        <ItemsControl x:Name="FxSlots" ItemsSource="{Binding Slots}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" Spacing="4" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:FxSlotViewModel">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <ComboBox x:Name="FxType" Classes="fx" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}"
+                          AutomationProperties.Name="{Binding AccessibleName, StringFormat='{}{0}の種類'}" />
+                <sc:KnobControl x:Name="FxAmount" Classes="mixer" Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding Amount}"
+                                IsEnabled="{Binding IsActive}" ToolTip.Tip="量" AutomationProperties.Name="{Binding AccessibleName, StringFormat='{}{0}の量'}" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="BeatDown" Classes="mini fxsmall" Content="◀" Command="{Binding BeatDownCommand}" ToolTip.Tip="拍を短く" AutomationProperties.Name="拍を短く" />
+          <TextBlock x:Name="BeatText" Text="{Binding BeatText}" Width="48" TextAlignment="Center" VerticalAlignment="Center" FontSize="11" />
+          <Button x:Name="BeatUp" Classes="mini fxsmall" Content="▶" Command="{Binding BeatUpCommand}" ToolTip.Tip="拍を長く" AutomationProperties.Name="拍を長く" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+          <Button x:Name="Target1" Classes="mini fxsmall" Classes.on="{Binding IsDeck1Target}" Content="1" Command="{Binding ToggleTargetCommand}" CommandParameter="1"
+                  ToolTip.Tip="デッキ 1 にかける" AutomationProperties.Name="デッキ 1 にかける" />
+          <Button x:Name="Target2" Classes="mini fxsmall" Classes.on="{Binding IsDeck2Target}" Content="2" Command="{Binding ToggleTargetCommand}" CommandParameter="2"
+                  ToolTip.Tip="デッキ 2 にかける" AutomationProperties.Name="デッキ 2 にかける" />
+          <Button x:Name="Target3" Classes="mini fxsmall" Classes.on="{Binding IsDeck3Target}" Content="3" Command="{Binding ToggleTargetCommand}" CommandParameter="3"
+                  ToolTip.Tip="デッキ 3 にかける" AutomationProperties.Name="デッキ 3 にかける" />
+          <Button x:Name="Target4" Classes="mini fxsmall" Classes.on="{Binding IsDeck4Target}" Content="4" Command="{Binding ToggleTargetCommand}" CommandParameter="4"
+                  ToolTip.Tip="デッキ 4 にかける" AutomationProperties.Name="デッキ 4 にかける" />
+          <Button x:Name="TargetM" Classes="mini fxsmall" Classes.on="{Binding IsMasterTarget}" Content="M" Command="{Binding ToggleTargetCommand}" CommandParameter="M"
+                  ToolTip.Tip="マスターにかける" AutomationProperties.Name="マスターにかける" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <sc:KnobControl x:Name="DryWetKnob" Classes="mixer" Minimum="0" Maximum="1" DefaultValue="0.5" Value="{Binding DryWet}"
+                          ToolTip.Tip="濃さ（左: 元の音だけ、右: エフェクトの音だけ）" AutomationProperties.Name="濃さ" />
+          <TextBlock Classes="knoblabel" Text="濃さ" VerticalAlignment="Center" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
     <!-- ミキサーのチャンネル 1 本（F-31〜F-33）。上から 番号・つまみ（ゲイン・EQ・フィルター）・メーターと音量フェーダー・試聴と割り当て -->
     <DataTemplate DataType="vm:MixerChannelViewModel">
       <Border Classes="channel" BorderBrush="{Binding Number, Converter={x:Static c:DeckBrushConverter.Instance}}"
@@ -62,8 +108,8 @@
             </StackPanel>
             <StackPanel Grid.Row="2" Grid.ColumnSpan="2">
               <sc:KnobControl x:Name="FilterKnob" Classes="mixer" Minimum="-1" Maximum="1" DefaultValue="0" Value="{Binding Filter}"
-                              ToolTip.Tip="{Binding FilterText, StringFormat='フィルター {0}'}" AutomationProperties.Name="フィルター" />
-              <TextBlock Classes="knoblabel" Text="フィルター" />
+                              ToolTip.Tip="{Binding FilterText}" AutomationProperties.Name="{Binding FilterLabel}" />
+              <TextBlock x:Name="FilterLabel" Classes="knoblabel" Text="{Binding FilterLabel}" />
             </StackPanel>
           </Grid>
           <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto" HorizontalAlignment="Center" ColumnSpacing="3" Margin="0,3">
@@ -142,15 +188,28 @@
       </Grid>
     </Border>
 
-    <!-- FX の帯（v0.6 で中身を入れる） -->
-    <Border Grid.Row="1" x:Name="FxBar" Classes="panel" IsVisible="{Binding IsFxOpen}" Height="44">
-      <TextBlock Classes="preparing" Text="エフェクト FX1・FX2（準備中。v0.6 で使えるようになります）" />
-    </Border>
-
     <!-- 2. 拡大波形 -->
-    <Border Grid.Row="2" x:Name="WaveArea" Classes="wave">
-      <TextBlock Classes="preparing" Text="拡大波形（準備中。v0.2 で表示します）" />
-    </Border>
+    <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="4">
+      <!-- FX の帯（F-35・F-36）。拡大波形の行の上側に重ねて出し、デッキとミキサーの高さを減らさない。上が FX1、下が FX2、右にワンタッチエフェクトの種類とテンポ -->
+      <Border x:Name="FxBar" Classes="panel" Padding="6,3" IsVisible="{Binding IsFxOpen}">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="2">
+          <ContentControl x:Name="Fx1Unit" Content="{Binding Mixer.Fx1}" />
+          <ContentControl Grid.Row="1" x:Name="Fx2Unit" Content="{Binding Mixer.Fx2}" />
+          <StackPanel Grid.Column="1" Grid.RowSpan="2" VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Classes="dim" Text="ワンタッチ" VerticalAlignment="Center" FontSize="11" />
+              <Button x:Name="ColorFxButton" Classes="mini" MinWidth="64" Content="{Binding Mixer.ColorFxText}" Command="{Binding Mixer.CycleColorFxCommand}"
+                      ToolTip.Tip="チャンネルのフィルターのつまみで動かすエフェクト（フィルター → エコー → ノイズ）" AutomationProperties.Name="ワンタッチエフェクトの種類" />
+            </StackPanel>
+            <TextBlock x:Name="BpmText" Classes="dim" Text="{Binding Mixer.BpmText}" HorizontalAlignment="Right" FontSize="11"
+                       ToolTip.Tip="エフェクトの拍の長さに使うテンポ（SYNC が使えるようになるまでは 120）" />
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Border Grid.Row="1" x:Name="WaveArea" Classes="wave">
+        <TextBlock Classes="preparing" Text="拡大波形（準備中。v0.2 で表示します）" />
+      </Border>
+    </Grid>
 
     <!-- 3. デッキとミキサー（左に 1・3、右に 2・4） -->
     <Grid Grid.Row="3" ColumnDefinitions="*,280,*" ColumnSpacing="4">
