@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Mac 版 DJ1（.app）の Info.plist のひな形。build/mac/make-info-plist.sh が __VERSION__・__BUNDLE_VERSION__（数字だけの版数）・__EXECUTABLE__ を
+  置き換えて作り、vpk pack の plist 指定で使う（P1 の build/mac と同じ形）。
+  v0.1 ではマイクを使わない（ミックスの録音はアプリの中の音を録る）ので、マイクの許可の文は入れない。
+-->
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>DJ1</string>
+  <key>CFBundleDisplayName</key>
+  <string>DJ1</string>
+  <key>CFBundleIdentifier</key>
+  <string>io.github.amasato1221.MusicPlayerDJ1</string>
+  <key>CFBundleExecutable</key>
+  <string>__EXECUTABLE__</string>
+  <key>CFBundleIconFile</key>
+  <string>Dj1.icns</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleSignature</key>
+  <string>????</string>
+  <key>CFBundleShortVersionString</key>
+  <string>__VERSION__</string>
+  <key>CFBundleVersion</key>
+  <string>__BUNDLE_VERSION__</string>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>ja</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.0</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.music</string>
+  <key>NSPrincipalClass</key>
+  <string>NSApplication</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+</dict>
+</plist>

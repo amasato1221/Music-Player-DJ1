@@ -1,6 +1,8 @@
 using System.Globalization;
 using Dj1.Core.Settings;
+using Dj1.Core.Update;
 using Dj1.Engine.Mixing;
+using MusicSoftware.Core.Update;
 using MusicSoftware.Core.ViewModels;
 
 namespace Dj1.ViewModels;
@@ -19,6 +21,11 @@ public sealed class MainViewModel : ObservableObject
     private bool _isFxOpen;
     private string _clockText = string.Empty;
     private string _outputText = string.Empty;
+    private string _windowTitle = Dj1UpdateFeeds.WindowTitle(null);
+    private string _updateText = string.Empty;
+    private bool _isUpdateReady;
+    private bool _isPerforming;
+    private string? _noticeText;
 
     /// <summary>作成する。</summary>
     /// <param name="settings">設定（2/4 デッキと並びを読み、変えたら書く）</param>
@@ -50,11 +57,91 @@ public sealed class MainViewModel : ObservableObject
             p => TryParseLayout(p, out _));
         ToggleFxCommand = new RelayCommand(() => IsFxOpen = !IsFxOpen);
         OpenSettingsCommand = new RelayCommand(() => SettingsRequested?.Invoke(this, EventArgs.Empty));
+        OpenHelpCommand = new RelayCommand(() => HelpRequested?.Invoke(this, EventArgs.Empty));
+        RestartToUpdateCommand = new RelayCommand(() => RestartToUpdateRequested?.Invoke(this, EventArgs.Empty), () => CanRestartToUpdate);
+        DismissNoticeCommand = new RelayCommand(() => NoticeText = null);
         Tick();
     }
 
     /// <summary>設定画面を開くよう求められたときに発生する。</summary>
     public event EventHandler? SettingsRequested;
+
+    /// <summary>ヘルプ（バージョン情報・利用上の注意）を開くよう求められたときに発生する。</summary>
+    public event EventHandler? HelpRequested;
+
+    /// <summary>「再起動して更新」が押されたときに発生する。</summary>
+    public event EventHandler? RestartToUpdateRequested;
+
+    /// <summary>画面のタイトル（開発者版なら「（開発者版）」付き）</summary>
+    public string WindowTitle
+    {
+        get => _windowTitle;
+        private set => SetProperty(ref _windowTitle, value);
+    }
+
+    /// <summary>上部バーの更新の表示（空なら出さない）</summary>
+    public string UpdateText
+    {
+        get => _updateText;
+        private set
+        {
+            if (SetProperty(ref _updateText, value))
+            {
+                OnPropertyChanged(nameof(HasUpdateText));
+            }
+        }
+    }
+
+    /// <summary>更新の表示があるか</summary>
+    public bool HasUpdateText => UpdateText.Length > 0;
+
+    /// <summary>更新の準備ができているか（「再起動して更新」を出す）</summary>
+    public bool IsUpdateReady
+    {
+        get => _isUpdateReady;
+        private set
+        {
+            if (SetProperty(ref _isUpdateReady, value))
+            {
+                RaiseRestartChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 演奏中か（いずれかのデッキが再生中・録音中）。演奏中は「再起動して更新」を押せない（基本設計書 8章）。
+    /// v0.1 ではデッキがないので常に false。デッキ再生（v0.2）が書き換える。
+    /// </summary>
+    public bool IsPerforming
+    {
+        get => _isPerforming;
+        set
+        {
+            if (SetProperty(ref _isPerforming, value))
+            {
+                RaiseRestartChanged();
+            }
+        }
+    }
+
+    /// <summary>「再起動して更新」を押せるか（準備ができていて、演奏中でないとき）</summary>
+    public bool CanRestartToUpdate => IsUpdateReady && !IsPerforming;
+
+    /// <summary>上部バーのお知らせ（前回の異常終了を送ったときなど。null なら出さない）</summary>
+    public string? NoticeText
+    {
+        get => _noticeText;
+        set
+        {
+            if (SetProperty(ref _noticeText, value))
+            {
+                OnPropertyChanged(nameof(HasNoticeText));
+            }
+        }
+    }
+
+    /// <summary>お知らせがあるか</summary>
+    public bool HasNoticeText => NoticeText is not null;
 
     /// <summary>デッキ 1〜4 の枠（並びは番号順。画面では左に 1・3、右に 2・4）</summary>
     public IReadOnlyList<DeckSlotViewModel> Decks { get; }
@@ -163,6 +250,15 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>設定を開く</summary>
     public RelayCommand OpenSettingsCommand { get; }
 
+    /// <summary>ヘルプを開く</summary>
+    public RelayCommand OpenHelpCommand { get; }
+
+    /// <summary>再起動して更新する（準備ができていて、演奏中でないときだけ）</summary>
+    public RelayCommand RestartToUpdateCommand { get; }
+
+    /// <summary>お知らせを閉じる</summary>
+    public RelayCommand DismissNoticeCommand { get; }
+
     /// <summary>時刻の表示を今の時刻にする（画面が定期的に呼ぶ）。</summary>
     public void Tick() => ClockText = _time.GetLocalNow().ToString("HH:mm", CultureInfo.InvariantCulture);
 
@@ -173,6 +269,23 @@ public sealed class MainViewModel : ObservableObject
     /// <param name="cueName">ヘッドホン出力の装置名（鳴らしていなければ null）</param>
     public void SetOutputStatus(string masterName, string? cueName) =>
         OutputText = $"出力: {masterName} ／ 試聴: {cueName ?? "なし"}";
+
+    /// <summary>アプリの版数からタイトルを決める。</summary>
+    /// <param name="version">アプリの版数</param>
+    public void SetAppVersion(string? version) => WindowTitle = Dj1UpdateFeeds.WindowTitle(version);
+
+    /// <summary>
+    /// 更新の状態の表示を変える。上部バーに出すのはダウンロード中・準備完了・適用中だけ
+    /// （最新版・失敗・開発中の実行などはヘルプで見られる。演奏の邪魔をしないため）。
+    /// </summary>
+    /// <param name="state">更新の状態</param>
+    /// <param name="text">表示する文</param>
+    public void SetUpdateStatus(UpdateState state, string? text)
+    {
+        bool show = state is UpdateState.Downloading or UpdateState.ReadyToApply or UpdateState.Applying;
+        UpdateText = show ? text ?? string.Empty : string.Empty;
+        IsUpdateReady = state == UpdateState.ReadyToApply;
+    }
 
     /// <summary>並びの引数を読む。</summary>
     internal static bool TryParseLayout(object? parameter, out ScreenLayout layout)
@@ -189,6 +302,12 @@ public sealed class MainViewModel : ObservableObject
                 layout = ScreenLayout.Standard;
                 return false;
         }
+    }
+
+    private void RaiseRestartChanged()
+    {
+        OnPropertyChanged(nameof(CanRestartToUpdate));
+        RestartToUpdateCommand.RaiseCanExecuteChanged();
     }
 
     private void UpdateDeckVisibility()

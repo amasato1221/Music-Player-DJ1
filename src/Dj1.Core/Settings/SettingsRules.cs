@@ -27,6 +27,7 @@ public static class SettingsRules
         s.Audio ??= new AudioSettings();
         s.Deck ??= new DeckSettings();
         s.Display ??= new DisplaySettings();
+        s.General ??= new GeneralSettings();
 
         s.Audio.BufferMs = Math.Clamp(s.Audio.BufferMs, MinBufferMs, MaxBufferMs);
         if (!Enum.IsDefined(s.Audio.OutputMode))
@@ -64,6 +65,15 @@ public static class SettingsRules
         {
             s.Display.KeyNotation = KeyNotation.Name;
         }
+
+        // 知らない系統は安定版にする（手で書き換えた場合に開発者版が届かないように。P1 と同じ）
+        if (!Enum.IsDefined(s.General.UpdateChannel))
+        {
+            s.General.UpdateChannel = MusicSoftware.Core.Update.UpdateChannel.Stable;
+        }
+
+        // 同意した版は 0 以上（負の値は「まだ同意していない」）
+        s.General.AcceptedNoticeVersion = Math.Max(0, s.General.AcceptedNoticeVersion);
 
         return s;
     }
