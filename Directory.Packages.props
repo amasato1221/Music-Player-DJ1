@@ -14,6 +14,8 @@
     <!-- 自動更新（release.yml の vpk と同じ版）と不具合の送信。P1 と同じ版 -->
     <PackageVersion Include="Velopack" Version="1.2.161" />
     <PackageVersion Include="Sentry" Version="7.1.0" />
+    <!-- ライブラリのタグ・ジャケットの読み取り（P1 と同じ版数） -->
+    <PackageVersion Include="TagLibSharp" Version="2.3.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />

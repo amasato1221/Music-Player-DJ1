@@ -2,12 +2,14 @@
   <Folder Name="/src/">
     <Project Path="src/Dj1.Core/Dj1.Core.csproj" />
     <Project Path="src/Dj1.Engine/Dj1.Engine.csproj" />
+    <Project Path="src/Dj1.Library/Dj1.Library.csproj" />
     <Project Path="src/Dj1.ViewModels/Dj1.ViewModels.csproj" />
     <Project Path="src/Dj1.App/Dj1.App.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Dj1.Core.Tests/Dj1.Core.Tests.csproj" />
     <Project Path="tests/Dj1.Engine.Tests/Dj1.Engine.Tests.csproj" />
+    <Project Path="tests/Dj1.Library.Tests/Dj1.Library.Tests.csproj" />
     <Project Path="tests/Dj1.ViewModels.Tests/Dj1.ViewModels.Tests.csproj" />
     <Project Path="tests/Dj1.App.Tests/Dj1.App.Tests.csproj" />
   </Folder>

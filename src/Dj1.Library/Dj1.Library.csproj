@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- DJ1 のライブラリ（曲・プレイリスト・履歴の JSON 保存、フォルダの取り込み、M3U の読み書き。詳細設計書 5章） -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Dj1.Library</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- タグ・ジャケットの読み取り（P1 と同じ版数） -->
+    <PackageReference Include="TagLibSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Dj1.Core\Dj1.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dj1.Library.Tests" />
+  </ItemGroup>
+</Project>
