@@ -17,6 +17,15 @@ public static class SettingsRules
     /// <summary>選べるテンポの範囲（±%）</summary>
     public static IReadOnlyList<int> TempoRangeChoices { get; } = [6, 10, 16, 50];
 
+    /// <summary>BPM の範囲に指定できる最小値</summary>
+    public const int MinBpmLimit = 40;
+
+    /// <summary>BPM の範囲に指定できる最大値</summary>
+    public const int MaxBpmLimit = 250;
+
+    /// <summary>BPM の範囲の下限と上限の最小の差（狭すぎると倍・半分にしても入らない曲が増えるため）</summary>
+    public const int MinBpmSpan = 20;
+
     /// <summary>
     /// 設定を正しい範囲に直す（直した結果を返す。元のオブジェクトも書き換える）。
     /// </summary>
@@ -27,6 +36,7 @@ public static class SettingsRules
         s.Audio ??= new AudioSettings();
         s.Deck ??= new DeckSettings();
         s.Display ??= new DisplaySettings();
+        s.Analysis ??= new AnalysisSettings();
 
         s.Audio.BufferMs = Math.Clamp(s.Audio.BufferMs, MinBufferMs, MaxBufferMs);
         if (!Enum.IsDefined(s.Audio.OutputMode))
@@ -63,6 +73,14 @@ public static class SettingsRules
         if (!Enum.IsDefined(s.Display.KeyNotation))
         {
             s.Display.KeyNotation = KeyNotation.Name;
+        }
+
+        // BPM の範囲は、どちらかが範囲外か、上限と下限の差が狭すぎるときは両方を初期値に戻す
+        var a = s.Analysis;
+        if (a.BpmMin < MinBpmLimit || a.BpmMax > MaxBpmLimit || a.BpmMax - a.BpmMin < MinBpmSpan)
+        {
+            a.BpmMin = 70;
+            a.BpmMax = 180;
         }
 
         return s;
