@@ -6,11 +6,13 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Dj1.App.Diagnostics;
+using Dj1.App.Dialogs;
 using Dj1.App.Hosting;
 using Dj1.App.Update;
 using Dj1.App.Views;
 using Dj1.Core.Logging;
 using Dj1.Core.Platform;
+using Dj1.Library;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Settings;
@@ -85,6 +87,7 @@ public sealed class App : Application
         var master = PlatformFactory.Create(_logger);
         var cue = PlatformFactory.Create(_logger);
         var window = new MainWindow();
+        var libraryDialogs = new LibraryDialogs(window);
         _host = new AppHost(new AppHostOptions
         {
             MasterDevice = master.AudioOutput,
@@ -101,6 +104,9 @@ public sealed class App : Application
             AppVersion = AppVersion,
             LogFolder = paths.Logs,
             Post = AvaloniaUiDispatcher.UIThread.Post,
+            Library = new MusicLibrary(paths.Library, _logger),
+            LibraryDialogs = libraryDialogs,
+            PickLibraryFolder = libraryDialogs.PickFolderAsync,
         });
         window.DataContext = _host.Start();
         window.Opened += async (_, _) => await _host.RunStartupAsync();

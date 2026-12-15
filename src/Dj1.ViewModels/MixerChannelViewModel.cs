@@ -9,14 +9,17 @@ namespace Dj1.ViewModels;
 public sealed class MixerChannelViewModel : ObservableObject
 {
     private readonly ChannelStrip _strip;
+    private readonly Func<ColorFxType> _colorFx;
     private bool _isVisible = true;
     private double _meter;
 
     /// <summary>作成する（つまみの位置はエンジンの今の値から読む）。</summary>
     /// <param name="strip">エンジンのチャンネル</param>
-    public MixerChannelViewModel(ChannelStrip strip)
+    /// <param name="colorFx">今のワンタッチエフェクトの種類（省略時はフィルター）</param>
+    public MixerChannelViewModel(ChannelStrip strip, Func<ColorFxType>? colorFx = null)
     {
         _strip = strip ?? throw new ArgumentNullException(nameof(strip));
+        _colorFx = colorFx ?? (() => ColorFxType.Filter);
         ToggleCueCommand = new RelayCommand(() => CueOn = !CueOn);
         SetSideCommand = new RelayCommand(
             p =>
@@ -93,8 +96,18 @@ public sealed class MixerChannelViewModel : ObservableObject
         set => Set(value, v => _strip.Filter = v, () => _strip.Filter, nameof(FilterText));
     }
 
-    /// <summary>フィルターの表示</summary>
-    public string FilterText => MixerFormat.Filter(_strip.Filter);
+    /// <summary>フィルター（ワンタッチエフェクト）の表示</summary>
+    public string FilterText => MixerFormat.Color(_colorFx(), _strip.Filter);
+
+    /// <summary>フィルターのつまみの名前（ワンタッチエフェクトの種類）</summary>
+    public string FilterLabel => MixerFormat.ColorName(_colorFx());
+
+    /// <summary>ワンタッチエフェクトの種類が変わったことを知らせる。</summary>
+    internal void RaiseColorChanged()
+    {
+        OnPropertyChanged(nameof(FilterText));
+        OnPropertyChanged(nameof(FilterLabel));
+    }
 
     /// <summary>音量フェーダー（0〜1）</summary>
     public double Volume
