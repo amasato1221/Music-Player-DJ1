@@ -52,13 +52,13 @@ public class WindowTests
     {
         var (w, vm) = Open();
         Assert.Contains("selected", Find<Button>(w, "TwoDecksButton").Classes);
-        Assert.False(Find<Border>(w, "Channel3").IsVisible);
+        Assert.False(Find<ContentControl>(w, "Channel3").IsVisible);
         Click(Find<Button>(w, "FourDecksButton"));
         Ui.Flush();
         Assert.True(vm.IsFourDecks);
         Assert.Contains("selected", Find<Button>(w, "FourDecksButton").Classes);
-        Assert.True(Find<Border>(w, "Channel3").IsVisible);
-        Assert.True(Find<Border>(w, "Channel4").IsVisible);
+        Assert.True(Find<ContentControl>(w, "Channel3").IsVisible);
+        Assert.True(Find<ContentControl>(w, "Channel4").IsVisible);
         w.Close();
     });
 
