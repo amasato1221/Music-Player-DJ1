@@ -1,4 +1,5 @@
 using MusicSoftware.Core.Settings;
+using MusicSoftware.Core.Update;
 
 namespace Dj1.Core.Settings;
 
@@ -104,4 +105,23 @@ public sealed class Dj1Settings
 
     /// <summary>解析</summary>
     public AnalysisSettings Analysis { get; set; } = new();
+
+    /// <summary>全体（更新・不具合の送信・利用上の注意）</summary>
+    public GeneralSettings General { get; set; } = new();
+}
+
+/// <summary>全体の設定（"general" 節。更新・不具合の送信・利用上の注意の同意）。</summary>
+public sealed class GeneralSettings
+{
+    /// <summary>更新を受け取る系統（既定は安定版）</summary>
+    public UpdateChannel UpdateChannel { get; set; } = UpdateChannel.Stable;
+
+    /// <summary>起動時に自動で更新を確認する</summary>
+    public bool AutoCheckUpdates { get; set; } = true;
+
+    /// <summary>不具合の情報を作成者へ送る（未回答は null。初回に聞く）</summary>
+    public bool? SendCrashReports { get; set; }
+
+    /// <summary>同意した利用上の注意の版（0 はまだ同意していない）</summary>
+    public int AcceptedNoticeVersion { get; set; }
 }
