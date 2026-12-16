@@ -14,6 +14,7 @@ using Dj1.Core.Logging;
 using Dj1.Core.Platform;
 using Dj1.Analysis.Detection;
 using Dj1.Library;
+using Dj1.Engine.Decks;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Settings;
@@ -92,6 +93,7 @@ public sealed class App : Application
         _host = new AppHost(new AppHostOptions
         {
             MasterDevice = master.AudioOutput,
+            TrackDecoder = new PlatformTrackDecoder(master.AudioFiles),
             CueDevice = cue.AudioOutput,
             Settings = store,
             Logger = _logger,

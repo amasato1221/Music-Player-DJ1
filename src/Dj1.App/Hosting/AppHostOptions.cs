@@ -1,6 +1,7 @@
 using Dj1.Library;
 using MusicSoftware.Audio.Abstractions;
 using Dj1.ViewModels.Library;
+using Dj1.Engine.Decks;
 using MusicSoftware.Audio.Platform;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
@@ -32,6 +33,9 @@ public sealed class AppHostOptions
 
     /// <summary>アプリを終了させる処理（「再起動して更新」・利用上の注意に同意しないとき）</summary>
     public required Action RequestShutdown { get; init; }
+
+    /// <summary>デッキの曲の読み込み（省略時は WAV・AIFF だけ。本物は OS の読み込みを使う）</summary>
+    public ITrackDecoder? TrackDecoder { get; init; }
 
     /// <summary>時刻</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;

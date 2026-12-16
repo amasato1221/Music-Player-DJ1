@@ -6,6 +6,7 @@ using Dj1.Core.Help;
 using Dj1.Core.Settings;
 using Dj1.Library;
 using Dj1.ViewModels.Library;
+using Dj1.Engine.Decks;
 using Dj1.Engine.Mixing;
 using Dj1.Engine.Output;
 using Dj1.ViewModels;
@@ -42,7 +43,7 @@ public sealed class AppHost : IDisposable
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _logger = options.Logger;
         _settingsService = new Dj1SettingsService(options.Settings);
-        Engine = new DjEngine();
+        Engine = options.TrackDecoder is null ? new DjEngine() : new DjEngine(options.TrackDecoder);
         Output = new DualOutput(options.MasterDevice, options.CueDevice, Engine, _logger);
         Updates = new UpdateCoordinator(options.CreateUpdateClient(() => _settings.General.UpdateChannel));
         Updates.StateChanged += (_, _) => _options.Post(OnUpdateStateChanged);
@@ -78,7 +79,7 @@ public sealed class AppHost : IDisposable
     public MainViewModel Start()
     {
         _settings = _settingsService.Load();
-        Main = new MainViewModel(_settings, _settingsService.Save, _options.Time, Engine.Mixer);
+        Main = new MainViewModel(_settings, _settingsService.Save, _options.Time, Engine.Mixer, Engine.Decks);
         Main.SetAppVersion(_options.AppVersion);
         Main.SettingsRequested += async (_, _) => await OpenSettingsAsync();
         Main.HelpRequested += async (_, _) => await OpenHelpAsync();
