@@ -1,4 +1,5 @@
 # プルリクエストと main への push のたびに、ビルドと全テストを実行する（Windows・Intel Mac・Apple シリコン Mac）
+# PR では時間を短くするため、Intel Mac の検査を省く（main への push とリリースでは行う）
 name: CI
 
 on:
@@ -8,6 +9,11 @@ on:
 
 permissions:
   contents: read
+
+# 同じ PR に新しい push が来たら、古い実行を取り消す（main への push は取り消さない）
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Avalonia のビルド時の利用統計を送らない
@@ -19,8 +25,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 利用者の Mac は Intel を含むため、Intel（macos-15-intel）と Apple シリコン（macos-latest）の両方で確かめる
-        os: [windows-latest, macos-15-intel, macos-latest]
+        # 利用者の Mac は Intel を含むため、main への push では Intel（macos-15-intel）と Apple シリコン（macos-latest）の両方で確かめる
+        # PR では時間を短くするため Intel Mac を省く（リリース時は release.yml で両方を必ず検査する）
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["windows-latest", "macos-latest"]') || fromJSON('["windows-latest", "macos-15-intel", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
