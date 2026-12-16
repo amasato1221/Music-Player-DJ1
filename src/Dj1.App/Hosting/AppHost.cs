@@ -184,6 +184,8 @@ public sealed class AppHost : IDisposable
                 _settings.Display.KeyNotation = vm.Analysis.SelectedNotation.Value;
                 Analysis!.ApplySettings(_settings.Analysis);
                 Main.Library!.KeyNotation = _settings.Display.KeyNotation;
+                SetDeckKeyNotation();
+                Analysis.RefreshDecks();
             }
 
             _settingsService.Save(_settings);
@@ -265,13 +267,35 @@ public sealed class AppHost : IDisposable
             return;
         }
 
-        var queue = new AnalysisQueue(new TrackAnalyzer(_options.OpenForAnalysis), new AnalysisStore(_options.AnalysisFolder), _logger);
-        Analysis = new LibraryAnalysisLink(_options.Library!, queue, _options.Post);
+        var store = new AnalysisStore(_options.AnalysisFolder);
+        var queue = new AnalysisQueue(new TrackAnalyzer(_options.OpenForAnalysis), store, _logger);
+        Analysis = new LibraryAnalysisLink(_options.Library!, queue, store, _options.Post);
         Analysis.ApplySettings(_settings.Analysis);
         Analysis.FailuresChanged += (_, _) => library.RefreshRows();
         library.IsAnalysisFailed = Analysis.IsFailed;
         library.ReanalyzeRequested += (_, track) => Analysis.Reanalyze(track);
+        SetDeckKeyNotation();
+        Analysis.AttachDecks(Main!.Decks);
+
+        // デッキが鳴っている間は、設定によって解析を待つ
+        Analysis.SetPlaying(Main.IsPerforming);
+        Main.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.IsPerforming))
+            {
+                Analysis.SetPlaying(Main.IsPerforming);
+            }
+        };
         Analysis.Start();
+    }
+
+    /// <summary>デッキのキーの表記を設定に合わせる。</summary>
+    private void SetDeckKeyNotation()
+    {
+        foreach (var deck in Main!.Decks)
+        {
+            deck.KeyNotation = _settings.Display.KeyNotation;
+        }
     }
 
     private void StartLibraryScan() => LibraryScan = ScanSafeAsync(Main!.Library!);

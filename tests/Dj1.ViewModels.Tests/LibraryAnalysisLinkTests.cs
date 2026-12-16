@@ -66,10 +66,10 @@ public sealed class LibraryAnalysisLinkTests : IDisposable
     }
 
     /// <summary>post をすぐ動かすつなぎ</summary>
-    private LibraryAnalysisLink NewLink() => new(_lib, _queue, a => a());
+    private LibraryAnalysisLink NewLink() => new(_lib, _queue, _store, a => a());
 
     /// <summary>post を溜めておくつなぎ（RunPosted で動かす）</summary>
-    private LibraryAnalysisLink NewDeferredLink() => new(_lib, _queue, a =>
+    private LibraryAnalysisLink NewDeferredLink() => new(_lib, _queue, _store, a =>
     {
         lock (_posted)
         {
@@ -115,9 +115,10 @@ public sealed class LibraryAnalysisLinkTests : IDisposable
     [Fact]
     public void T_A61_作成_nullは例外()
     {
-        Assert.Throws<ArgumentNullException>(() => new LibraryAnalysisLink(null!, _queue, a => a()));
-        Assert.Throws<ArgumentNullException>(() => new LibraryAnalysisLink(_lib, null!, a => a()));
-        Assert.Throws<ArgumentNullException>(() => new LibraryAnalysisLink(_lib, _queue, null!));
+        Assert.Throws<ArgumentNullException>(() => new LibraryAnalysisLink(null!, _queue, _store, a => a()));
+        Assert.Throws<ArgumentNullException>(() => new LibraryAnalysisLink(_lib, null!, _store, a => a()));
+        Assert.Throws<ArgumentNullException>(() => new LibraryAnalysisLink(_lib, _queue, _store, null!));
+        Assert.Throws<ArgumentNullException>(() => new LibraryAnalysisLink(_lib, _queue, null!, a => a()));
         using var link = NewLink();
         Assert.Same(_queue, link.Queue);
     }
@@ -303,7 +304,7 @@ public sealed class LibraryAnalysisLinkTests : IDisposable
 
         // 次の起動：保存済みの失敗を読み、解析はしない
         using var queue2 = new AnalysisQueue(_analyzer, _store, new ListLogger());
-        using var link2 = new LibraryAnalysisLink(_lib, queue2, a2 =>
+        using var link2 = new LibraryAnalysisLink(_lib, queue2, _store, a2 =>
         {
             lock (_posted)
             {

@@ -1,4 +1,7 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Dj1.Analysis.Models;
+using Dj1.App.Controls;
 using Avalonia.VisualTree;
 using Dj1.App.Hosting;
 using Dj1.App.Views;
@@ -264,6 +267,95 @@ public sealed class AnalysisUiTests : IDisposable
         Assert.Same(library.ReanalyzeCommand, item.Command);
         Assert.True(item.IsEffectivelyEnabled);
         list.ContextMenu.Close();
+        w.Close();
+    });
+
+    // ---- デッキ（PR ❷ 後半） ----
+
+    [Fact]
+    public async Task T_A94_デッキとつなぎ_演奏中を解析に知らせ_表記を設定から入れる()
+    {
+        _store.Sections[Dj1SettingsService.DisplaySection] = new DisplaySettings { KeyNotation = KeyNotation.Circle };
+        using var host = Host(NewLibrary(), vm =>
+        {
+            vm.Analysis!.SelectedNotation = AnalysisSettingsViewModel.NotationChoices[0];
+            return Task.FromResult(true);
+        });
+        MainViewModel main = host.Start();
+        Assert.All(main.Decks, d => Assert.Equal(KeyNotation.Circle, d.KeyNotation));
+        Assert.False(host.Analysis!.Queue.IsPlaying);
+
+        main.IsPerforming = true;
+        Assert.True(host.Analysis.Queue.IsPlaying);
+        main.NoticeText = "ほかの値";   // 演奏中か以外の変化は知らせない
+        Assert.True(host.Analysis.Queue.IsPlaying);
+        main.IsPerforming = false;
+        Assert.False(host.Analysis.Queue.IsPlaying);
+
+        Assert.True(await host.OpenSettingsAsync());
+        Assert.All(main.Decks, d => Assert.Equal(KeyNotation.Name, d.KeyNotation));
+    }
+
+    [Fact]
+    public void T_A95_小節の線の位置_間が狭ければ間引く()
+    {
+        Assert.Throws<ArgumentNullException>(() => BandWaveformView.BarLinePositions(null!, 10, 100));
+        var grid = new BeatGrid(120, 0.1);
+        Assert.Empty(BandWaveformView.BarLinePositions(grid, 0, 100));
+        Assert.Empty(BandWaveformView.BarLinePositions(grid, 10, 0));
+
+        // 1 拍 0.5 秒・1 小節 2 秒 → 1000 ピクセルで 200 ピクセルごと
+        Assert.Equal([10.0, 210, 410, 610, 810], BandWaveformView.BarLinePositions(grid, 10, 1000).Select(x => Math.Round(x, 6)));
+
+        // 600 秒を 100 ピクセル → 8 ピクセル以上になるまで 2 倍ずつ（128 拍＝64 秒ごと）
+        var thin = BandWaveformView.BarLinePositions(grid, 600, 100);
+        Assert.Equal(10, thin.Count);
+        Assert.True(thin[1] - thin[0] >= BandWaveformView.MinLineSpacing);
+    }
+
+    [Fact]
+    public void T_A96_1列の一番大きい値()
+    {
+        Assert.Throws<ArgumentNullException>(() => BandWaveformView.PeakOf(null!, 0, 1));
+        byte[] v = [10, 255, 30];
+        Assert.Equal(1.0, BandWaveformView.PeakOf(v, 1, 3));
+        Assert.Equal(10 / 255.0, BandWaveformView.PeakOf(v, -5, 1));   // 前にはみ出した分は無視
+        Assert.Equal(30 / 255.0, BandWaveformView.PeakOf(v, 2, 99));    // 後ろにはみ出した分も無視
+        Assert.Equal(0, BandWaveformView.PeakOf(v, 2, 2));
+    }
+
+    [Fact]
+    public void T_A97_波形と線を描く_無いときは描かない() => Ui.Run(() =>
+    {
+        var wave = new WaveformData([.. Enumerable.Range(0, 300).Select(i => (byte)(i % 256))], new byte[300], new byte[300]);
+        var full = new BandWaveformView { Width = 200, Height = 40, Waveform = wave, Grid = new BeatGrid(120, 0), Duration = 2, Progress = 0.5 };
+        var linesOnly = new BandWaveformView { Width = 200, Height = 40, Grid = new BeatGrid(120, 0), Duration = 2 };
+        var empty = new BandWaveformView { Width = 200, Height = 40, Waveform = WaveformData.Empty };
+        var w = new Window { Content = new StackPanel { Children = { full, linesOnly, empty } }, Width = 220, Height = 220 };
+        w.Show();
+        Ui.Flush();
+        using var frame = w.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        Assert.Equal(0.5, full.Progress);
+        w.Close();
+    });
+
+    [Fact]
+    public void T_A98_デッキ欄に解析の絵を重ね_マウスは全体波形に通す() => Ui.Run(() =>
+    {
+        var main = new MainViewModel(new Dj1Settings(), _ => { }, _time);
+        var w = new MainWindow { DataContext = main, Width = 1600, Height = 900 };
+        w.Show();
+        Ui.Flush();
+        var band = w.GetVisualDescendants().OfType<BandWaveformView>().First(c => c.Name == "BandOverview");
+        Assert.False(band.IsHitTestVisible);
+        Assert.Null(band.Waveform);
+
+        var wave = new WaveformData([1, 2], [3, 4], [5, 6]);
+        main.Deck1.ApplyAnalysis(new AnalysisResult(AnalysisStatus.Done, 60, new BeatGrid(128, 0), null, wave));
+        Ui.Flush();
+        Assert.Same(wave, band.Waveform);
+        Assert.Equal(new BeatGrid(128, 0), band.Grid);
         w.Close();
     });
 }

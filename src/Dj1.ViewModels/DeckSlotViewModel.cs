@@ -1,4 +1,5 @@
 using System.Globalization;
+using Dj1.Analysis.Models;
 using Dj1.Core.Settings;
 using Dj1.Engine.Decks;
 using MusicSoftware.Core.ViewModels;
@@ -45,6 +46,11 @@ public sealed class DeckSlotViewModel : ObservableObject
     private string _artist = string.Empty;
     private string? _pendingTitle;
     private string? _pendingArtist;
+    private string? _pendingPath;
+    private string? _trackPath;
+    private WaveformData? _bandWaveform;
+    private BeatGrid? _grid;
+    private double _trackDuration;
     private string _currentTitle = string.Empty;
     private string _currentArtist = string.Empty;
     private string _elapsedText = FormatTime(0);
@@ -188,6 +194,62 @@ public sealed class DeckSlotViewModel : ObservableObject
         private set => SetProperty(ref _peaks, value);
     }
 
+    /// <summary>曲が替わった（載せた・下ろした。解析とのつなぎが結果を探す）</summary>
+    public event EventHandler? TrackChanged;
+
+    /// <summary>載っている曲のファイル（曲が無ければ null）</summary>
+    public string? TrackPath
+    {
+        get => _trackPath;
+        private set => SetProperty(ref _trackPath, value);
+    }
+
+    /// <summary>キーの表記（設定 display.keyNotation。次に結果を入れたときから使う）</summary>
+    public KeyNotation KeyNotation { get; set; }
+
+    /// <summary>解析の波形（3 帯域。まだ解析していなければ null で、1 色の全体波形を出す）</summary>
+    public WaveformData? BandWaveform
+    {
+        get => _bandWaveform;
+        private set
+        {
+            if (SetProperty(ref _bandWaveform, value))
+            {
+                OnPropertyChanged(nameof(HasBandWaveform));
+            }
+        }
+    }
+
+    /// <summary>解析の波形があるか</summary>
+    public bool HasBandWaveform => _bandWaveform is { Count: > 0 };
+
+    /// <summary>拍の線（まだ解析していない・拍が見つからなければ null）</summary>
+    public BeatGrid? Grid
+    {
+        get => _grid;
+        private set => SetProperty(ref _grid, value);
+    }
+
+    /// <summary>曲の長さ（秒。拍の線を置く場所を求める）</summary>
+    public double TrackDuration
+    {
+        get => _trackDuration;
+        private set => SetProperty(ref _trackDuration, value);
+    }
+
+    /// <summary>
+    /// 解析の結果を入れる（BPM・キー・波形・拍の線）。null か失敗なら「—」に戻し、1 色の全体波形にする。
+    /// </summary>
+    /// <param name="result">解析の結果</param>
+    public void ApplyAnalysis(AnalysisResult? result)
+    {
+        bool done = result is { Status: AnalysisStatus.Done };
+        Bpm = done ? result!.Bpm : null;
+        KeyText = done ? result!.Key?.Format(KeyNotation) ?? NoValueText : NoValueText;
+        Grid = done ? result!.Grid : null;
+        BandWaveform = done ? result!.Waveform : null;
+    }
+
     /// <summary>曲の BPM（解析が無ければ null）</summary>
     public double? Bpm
     {
@@ -326,6 +388,7 @@ public sealed class DeckSlotViewModel : ObservableObject
         ArgumentException.ThrowIfNullOrEmpty(path);
         _pendingTitle = string.IsNullOrEmpty(title) ? Path.GetFileNameWithoutExtension(path) : title;
         _pendingArtist = artist ?? string.Empty;
+        _pendingPath = path;
         var loading = _deck.LoadAsync(path);
         Refresh();
         var outcome = await loading;
@@ -355,10 +418,12 @@ public sealed class DeckSlotViewModel : ObservableObject
             // 曲が替わった。波形を作り直し、読み込みを頼んだときの曲名を付ける（BPM・キーは解析が入れる）
             _shownTrack = track;
             Peaks = track?.BuildOverview(OverviewBins) ?? [];
-            Bpm = null;
-            KeyText = NoValueText;
+            ApplyAnalysis(null);
             _currentTitle = _pendingTitle ?? string.Empty;
             _currentArtist = _pendingArtist ?? string.Empty;
+            TrackPath = track is null ? null : _pendingPath;
+            TrackDuration = track?.DurationSeconds ?? 0;
+            TrackChanged?.Invoke(this, EventArgs.Empty);
         }
 
         if (State == DeckState.Loading)
