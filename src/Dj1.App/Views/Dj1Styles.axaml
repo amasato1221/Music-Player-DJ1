@@ -116,4 +116,32 @@
     <Setter Property="Foreground" Value="{x:Static t:ThemeBrushes.Error}" />
     <Setter Property="FontWeight" Value="Bold" />
   </Style>
+
+  <!-- デッキ（v0.2）。文字は最小 10 -->
+  <Style Selector="Border.deck">
+    <Setter Property="Padding" Value="6,4" />
+  </Style>
+  <Style Selector="TextBlock.deckvalue">
+    <Setter Property="FontFamily" Value="monospace" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.decktime">
+    <Setter Property="FontFamily" Value="monospace" />
+    <Setter Property="FontSize" Value="16" />
+  </Style>
+  <Style Selector="Border.deckerror">
+    <Setter Property="Background" Value="#D90D0F12" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+  <Style Selector="Button.transport">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style Selector="Button.transport.on /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Success}" />
+    <Setter Property="Foreground" Value="#0B1A26" />
+  </Style>
 </Styles>
