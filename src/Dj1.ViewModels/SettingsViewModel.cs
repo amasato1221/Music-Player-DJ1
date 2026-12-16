@@ -1,6 +1,7 @@
 using Dj1.Core.Settings;
 using Dj1.Engine.Mixing;
 using Dj1.Engine.Output;
+using Dj1.ViewModels.Analysis;
 using Dj1.ViewModels.Library;
 using MusicSoftware.Audio.Abstractions;
 using MusicSoftware.Core.Settings;
@@ -40,6 +41,9 @@ public sealed class SettingsViewModel : ObservableObject
 
     /// <summary>「音声出力」のページの番号</summary>
     public const int AudioPageIndex = 0;
+
+    /// <summary>「解析」のページの番号</summary>
+    public const int AnalysisPageIndex = 2;
 
     /// <summary>「ライブラリ」のページの番号</summary>
     public const int LibraryPageIndex = 4;
@@ -106,12 +110,15 @@ public sealed class SettingsViewModel : ObservableObject
     /// <summary>ライブラリのフォルダのページの中身（null ならライブラリのページは「準備中」）</summary>
     public LibraryFoldersViewModel? LibraryFolders { get; init; }
 
+    /// <summary>「解析」のページ（BPM の範囲・演奏中も解析する・キーの表記。解析が使えないときは null で「準備中」）</summary>
+    public AnalysisSettingsViewModel? Analysis { get; init; }
+
     /// <summary>左のページ一覧（基本設計書 W-02 の 6 ページ。LibraryFolders を入れた後で作る）</summary>
     public IReadOnlyList<SettingsPage> Pages => _pages ??=
     [
         new("音声出力", true),
         new("デッキ", false),
-        new("解析", false),
+        new("解析", Analysis is not null),
         new("表示", false),
         new("ライブラリ", LibraryFolders is not null),
         new("更新", true),
@@ -128,6 +135,7 @@ public sealed class SettingsViewModel : ObservableObject
             if (SetProperty(ref _selectedPageIndex, index))
             {
                 OnPropertyChanged(nameof(IsAudioPage));
+                OnPropertyChanged(nameof(IsAnalysisPage));
                 OnPropertyChanged(nameof(IsLibraryPage));
                 OnPropertyChanged(nameof(IsUpdatePage));
                 OnPropertyChanged(nameof(IsPreparingPage));
@@ -137,6 +145,9 @@ public sealed class SettingsViewModel : ObservableObject
 
     /// <summary>「音声出力」のページを出しているか</summary>
     public bool IsAudioPage => SelectedPageIndex == AudioPageIndex;
+
+    /// <summary>「解析」のページを出しているか（使えるときだけ）</summary>
+    public bool IsAnalysisPage => SelectedPageIndex == AnalysisPageIndex && Pages[AnalysisPageIndex].IsAvailable;
 
     /// <summary>「ライブラリ」のページを出しているか（使えるときだけ）</summary>
     public bool IsLibraryPage => SelectedPageIndex == LibraryPageIndex && Pages[LibraryPageIndex].IsAvailable;

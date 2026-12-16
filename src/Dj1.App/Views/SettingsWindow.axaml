@@ -1,10 +1,11 @@
 <!--
-  設定（W-02）。左にページ一覧、右に「音声出力」のページ（モック docs/mock/settings.html）。使えるページは「音声出力」「更新」「ライブラリ」（v0.5）。
+  設定（W-02）。左にページ一覧、右に「音声出力」のページ（モック docs/mock/settings.html）。使えるページは「音声出力」「解析」（v0.3）「ライブラリ」（v0.5）「更新」。
 -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Dj1.ViewModels"
         xmlns:lib="using:Dj1.ViewModels.Library"
+        xmlns:an="using:Dj1.ViewModels.Analysis"
         x:Class="Dj1.App.Views.SettingsWindow"
         x:DataType="vm:SettingsViewModel"
         Title="設定"
@@ -43,6 +44,23 @@
         <TextBlock Classes="dim" TextWrapping="Wrap"
                    Text="ヘッドホン出力には、マスターと別の装置（USB オーディオなど）を選びます。低遅延（排他モード）はマスター出力だけに使い、Windows でだけ選べます。" />
       </StackPanel>
+      <!-- 「解析」のページ（v0.3）。BPM の範囲・演奏中も解析する・キーの表記 -->
+      <Panel Grid.Column="1" IsVisible="{Binding IsAnalysisPage}">
+        <StackPanel x:Name="AnalysisPage" Spacing="10" DataContext="{Binding Analysis}" x:DataType="an:AnalysisSettingsViewModel">
+          <Grid ColumnDefinitions="190,*" RowDefinitions="Auto,Auto" RowSpacing="10">
+            <TextBlock Text="BPM の範囲" VerticalAlignment="Center" />
+            <ComboBox x:Name="BpmRangeCombo" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding RangeChoices}" SelectedItem="{Binding SelectedRange}"
+                      AutomationProperties.Name="BPM の範囲" />
+            <TextBlock Grid.Row="1" Text="キーの表記" VerticalAlignment="Center" />
+            <ComboBox x:Name="KeyNotationCombo" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                      ItemsSource="{x:Static an:AnalysisSettingsViewModel.NotationChoices}" SelectedItem="{Binding SelectedNotation}"
+                      AutomationProperties.Name="キーの表記" />
+          </Grid>
+          <CheckBox x:Name="WhilePlayingBox" Content="演奏中も解析する（オフにすると、曲を流している間は解析を待ちます）" IsChecked="{Binding WhilePlaying}" />
+          <TextBlock Classes="dim" TextWrapping="Wrap"
+                     Text="取り込んだ曲は裏で 1 曲ずつ BPM・キー・波形を調べます。BPM が倍や半分に出る曲は、範囲を変えると直ることがあります（範囲を変えると全部の曲を調べ直します）。1 曲だけ調べ直すときは、曲一覧の右クリックから「解析し直す」を選びます。" />
+        </StackPanel>
+      </Panel>
       <!-- 「ライブラリ」のページ（v0.5） -->
       <Panel Grid.Column="1" IsVisible="{Binding IsLibraryPage}">
         <Grid x:Name="LibraryPage" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8"

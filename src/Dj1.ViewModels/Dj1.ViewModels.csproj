@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Dj1.Engine\Dj1.Engine.csproj" />
     <ProjectReference Include="..\Dj1.Library\Dj1.Library.csproj" />
+    <ProjectReference Include="..\Dj1.Analysis\Dj1.Analysis.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Dj1.ViewModels.Tests" />

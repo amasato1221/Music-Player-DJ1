@@ -1,4 +1,6 @@
 using System.Globalization;
+using Dj1.Analysis.Models;
+using Dj1.Core.Settings;
 using Dj1.Library.Models;
 
 namespace Dj1.ViewModels.Library;
@@ -39,11 +41,24 @@ public sealed class TrackRowViewModel
     /// <summary>アルバム</summary>
     public string Album => Track.Album;
 
-    /// <summary>BPM（小数 1 桁。まだ解析していなければ空）</summary>
-    public string BpmText => Track.Bpm is double bpm ? bpm.ToString("0.0", CultureInfo.InvariantCulture) : string.Empty;
+    /// <summary>失敗の印（解析に失敗した曲の BPM・キー）</summary>
+    public const string FailedText = "—";
 
-    /// <summary>キー（まだ解析していなければ空）</summary>
-    public string KeyText => Track.Key ?? string.Empty;
+    /// <summary>キーの表記（設定 display.keyNotation）</summary>
+    public KeyNotation KeyNotation { get; init; }
+
+    /// <summary>解析に失敗した曲か（BPM・キーがなければ「—」にする）</summary>
+    public bool AnalysisFailed { get; init; }
+
+    /// <summary>BPM（小数 1 桁。まだ解析していなければ空、失敗なら「—」）</summary>
+    public string BpmText => Track.Bpm is double bpm
+        ? bpm.ToString("0.0", CultureInfo.InvariantCulture)
+        : AnalysisFailed ? FailedText : string.Empty;
+
+    /// <summary>キー（設定の表記。読めない文字はそのまま。まだ解析していなければ空、失敗なら「—」）</summary>
+    public string KeyText => Track.Key is string key
+        ? MusicalKey.ParseName(key)?.Format(KeyNotation) ?? key
+        : AnalysisFailed ? FailedText : string.Empty;
 
     /// <summary>長さ（分:秒。不明なら --:--）</summary>
     public string DurationText => FormatDuration(Track.DurationSec);

@@ -1,4 +1,5 @@
 using Dj1.Library;
+using MusicSoftware.Audio.Abstractions;
 using Dj1.ViewModels.Library;
 using MusicSoftware.Audio.Platform;
 using MusicSoftware.Core.Diagnostics;
@@ -67,4 +68,10 @@ public sealed class AppHostOptions
 
     /// <summary>ライブラリのフォルダを選ぶ窓を出す処理（null なら設定画面にライブラリのページを出さない）</summary>
     public Func<Task<string?>>? PickLibraryFolder { get; init; }
+
+    /// <summary>解析のために曲を開く処理（null なら解析しない。本物は OS の読み込みを使う）</summary>
+    public Func<string, IAudioDecoder>? OpenForAnalysis { get; init; }
+
+    /// <summary>解析の結果の保存先（analysis フォルダ。null なら解析しない）</summary>
+    public string? AnalysisFolder { get; init; }
 }

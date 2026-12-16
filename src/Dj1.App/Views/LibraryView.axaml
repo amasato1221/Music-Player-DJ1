@@ -87,6 +87,7 @@
               <MenuItem Header="デッキ 3 へ" Command="{Binding LoadToDeckCommand}" CommandParameter="3" />
               <MenuItem Header="デッキ 4 へ" Command="{Binding LoadToDeckCommand}" CommandParameter="4" />
               <MenuItem Header="試聴" Command="{Binding PreviewCommand}" />
+              <MenuItem x:Name="ReanalyzeMenu" Header="解析し直す（BPM・キー・波形）" Command="{Binding ReanalyzeCommand}" />
               <Separator />
               <MenuItem x:Name="AddToPlaylistMenu" Header="プレイリストへ加える" ItemsSource="{Binding PlaylistTargets}">
                 <MenuItem.Styles>

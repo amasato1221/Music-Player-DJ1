@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Dj1.Core.Settings;
 using Dj1.Library;
 using Dj1.Library.Models;
 using Dj1.Library.Playlists;
@@ -50,6 +51,8 @@ public sealed class LibraryViewModel : ObservableObject
     private string _statusText = string.Empty;
     private string _messageText = string.Empty;
     private CancellationTokenSource? _scanCancel;
+    private KeyNotation _keyNotation;
+    private Func<string, bool> _isAnalysisFailed = _ => false;
 
     /// <summary>作成する。</summary>
     /// <param name="library">ライブラリ</param>
@@ -102,6 +105,7 @@ public sealed class LibraryViewModel : ObservableObject
             p => LoadToDeckRequested?.Invoke(this, new LoadToDeckEventArgs(SelectedRow!.Track, ParseInt(p)!.Value)),
             p => SelectedRow is { IsMissing: false } && ParseInt(p) is >= 1 and <= 4);
         PreviewCommand = new RelayCommand(() => PreviewRequested?.Invoke(this, SelectedRow!.Track), () => SelectedRow is { IsMissing: false });
+        ReanalyzeCommand = new RelayCommand(() => ReanalyzeRequested?.Invoke(this, SelectedRow!.Track), () => SelectedRow is { IsMissing: false });
 
         _library.Tracks.Changed += (_, _) => _post(RefreshRows);
         _library.Playlists.Changed += (_, _) => _post(RebuildTree);
@@ -115,6 +119,33 @@ public sealed class LibraryViewModel : ObservableObject
 
     /// <summary>曲を試聴するよう求められたとき（ヘッドホンに流す。デッキ側がつなぐ）</summary>
     public event EventHandler<LibraryTrack>? PreviewRequested;
+
+    /// <summary>曲を解析し直すよう求められたとき（右クリックの「解析し直す」。解析とのつなぎ LibraryAnalysisLink が受ける）</summary>
+    public event EventHandler<LibraryTrack>? ReanalyzeRequested;
+
+    /// <summary>キーの表記（設定 display.keyNotation。変えると一覧を作り直す）</summary>
+    public KeyNotation KeyNotation
+    {
+        get => _keyNotation;
+        set
+        {
+            if (SetProperty(ref _keyNotation, value))
+            {
+                RefreshRows();
+            }
+        }
+    }
+
+    /// <summary>解析に失敗した曲か（一覧の BPM・キーを「—」にする。解析とつなぐまでは常に偽）</summary>
+    public Func<string, bool> IsAnalysisFailed
+    {
+        get => _isAnalysisFailed;
+        set
+        {
+            _isAnalysisFailed = value ?? throw new ArgumentNullException(nameof(value));
+            RefreshRows();
+        }
+    }
 
     /// <summary>ツリーの一番上の項目（全曲・プレイリスト・履歴）</summary>
     public ObservableCollection<LibraryNodeViewModel> Nodes { get; }
@@ -288,6 +319,9 @@ public sealed class LibraryViewModel : ObservableObject
 
     /// <summary>選んでいる曲を試聴する</summary>
     public RelayCommand PreviewCommand { get; }
+
+    /// <summary>選んだ曲を解析し直す（見つからない曲はできない）</summary>
+    public RelayCommand ReanalyzeCommand { get; }
 
     /// <summary>
     /// 登録フォルダを裏で調べ、結果を表示する。フォルダが未登録なら案内だけ出す。
@@ -522,7 +556,11 @@ public sealed class LibraryViewModel : ObservableObject
     }
 
     private TrackRowViewModel Row(LibraryTrack t, TimeZoneInfo zone, int? playlistIndex = null, DateTimeOffset? playedAt = null)
-        => new(t, _library.Store.ArtworkPath(t.ArtworkFile), zone, playlistIndex, playedAt);
+        => new(t, _library.Store.ArtworkPath(t.ArtworkFile), zone, playlistIndex, playedAt)
+        {
+            KeyNotation = KeyNotation,
+            AnalysisFailed = _isAnalysisFailed(t.Id),
+        };
 
     /// <summary>ツリーのプレイリスト・履歴を作り直す（選んでいる項目はできるだけ残す）。</summary>
     public void RebuildTree()
@@ -646,6 +684,7 @@ public sealed class LibraryViewModel : ObservableObject
         SetRatingCommand.RaiseCanExecuteChanged();
         LoadToDeckCommand.RaiseCanExecuteChanged();
         PreviewCommand.RaiseCanExecuteChanged();
+        ReanalyzeCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>引数を数にする（数か数の文字列。ほかは null）。</summary>
