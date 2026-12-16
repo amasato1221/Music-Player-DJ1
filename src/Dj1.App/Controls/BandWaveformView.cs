@@ -1,0 +1,185 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
+using Dj1.Analysis.Models;
+using MusicSoftware.Core.Theme;
+using MusicSoftware.Shared.Avalonia.Theme;
+
+namespace Dj1.App.Controls;
+
+/// <summary>
+/// デッキの全体波形に重ねる、解析の結果の絵（詳細設計書 8 章 WaveformControl の全体波形の分）。
+/// - 解析の波形（低・中・高の 3 帯域）があれば、1 色の全体波形の上に色分けした波形を描く（再生済みの側は暗くする）。
+/// - 拍の線があれば、小節（4 拍）ごとに縦の線を描く。線の間が狭すぎるときは 2 倍ずつ間引く。
+/// マウスは下の全体波形（クリックで移動）に通す（画面では IsHitTestVisible を偽にして使う）。
+/// </summary>
+public sealed class BandWaveformView : Control
+{
+    /// <summary>解析の波形（null なら波形は描かない）</summary>
+    public static readonly StyledProperty<WaveformData?> WaveformProperty =
+        AvaloniaProperty.Register<BandWaveformView, WaveformData?>(nameof(Waveform));
+
+    /// <summary>拍の線（null なら線は描かない）</summary>
+    public static readonly StyledProperty<BeatGrid?> GridProperty =
+        AvaloniaProperty.Register<BandWaveformView, BeatGrid?>(nameof(Grid));
+
+    /// <summary>曲の長さ（秒）</summary>
+    public static readonly StyledProperty<double> DurationProperty =
+        AvaloniaProperty.Register<BandWaveformView, double>(nameof(Duration));
+
+    /// <summary>再生位置（0〜1）</summary>
+    public static readonly StyledProperty<double> ProgressProperty =
+        AvaloniaProperty.Register<BandWaveformView, double>(nameof(Progress));
+
+    /// <summary>1 本の線に入れる拍の数（小節＝4 拍）</summary>
+    public const int BeatsPerBar = 4;
+
+    /// <summary>線と線の間の最小の幅（ピクセル。これより狭ければ間引く）</summary>
+    public const double MinLineSpacing = 8;
+
+    /// <summary>低域の色（赤みの橙）</summary>
+    public static readonly ThemeColor LowColor = ThemeColor.FromHex("#E0643D");
+
+    /// <summary>中域の色（緑）</summary>
+    public static readonly ThemeColor MidColor = ThemeColor.FromHex("#5CC98B");
+
+    /// <summary>高域の色（水色）</summary>
+    public static readonly ThemeColor HighColor = ThemeColor.FromHex("#7CC8F2");
+
+    private static readonly IBrush LowBrush = ThemeBrushes.Create(LowColor);
+    private static readonly IBrush MidBrush = ThemeBrushes.Create(MidColor);
+    private static readonly IBrush HighBrush = ThemeBrushes.Create(HighColor);
+    // 変更できない筆を使う（画面のスレッド以外で作られても描ける）
+    private static readonly IBrush PlayedShade = new ImmutableSolidColorBrush(Colors.Black, 0.45);
+    private static readonly IPen BarPen = new ImmutablePen(new ImmutableSolidColorBrush(Colors.White, 0.35), 1);
+    private static readonly IPen CursorPen = ThemeBrushes.CreatePen(DawPalette.Playhead, 1.5);
+
+    static BandWaveformView()
+    {
+        AffectsRender<BandWaveformView>(WaveformProperty, GridProperty, DurationProperty, ProgressProperty);
+    }
+
+    /// <summary>解析の波形</summary>
+    public WaveformData? Waveform
+    {
+        get => GetValue(WaveformProperty);
+        set => SetValue(WaveformProperty, value);
+    }
+
+    /// <summary>拍の線</summary>
+    public BeatGrid? Grid
+    {
+        get => GetValue(GridProperty);
+        set => SetValue(GridProperty, value);
+    }
+
+    /// <summary>曲の長さ（秒）</summary>
+    public double Duration
+    {
+        get => GetValue(DurationProperty);
+        set => SetValue(DurationProperty, value);
+    }
+
+    /// <summary>再生位置（0〜1）</summary>
+    public double Progress
+    {
+        get => GetValue(ProgressProperty);
+        set => SetValue(ProgressProperty, value);
+    }
+
+    /// <summary>
+    /// 小節の線を置く横位置を求める。長さ・幅がなければ空。曲の頭より前・終わりより後ろの線は置かない。
+    /// </summary>
+    /// <param name="grid">拍の線</param>
+    /// <param name="duration">曲の長さ（秒）</param>
+    /// <param name="width">幅（ピクセル）</param>
+    public static IReadOnlyList<double> BarLinePositions(BeatGrid grid, double duration, double width)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        var xs = new List<double>();
+        if (!(duration > 0) || !(width > 0))
+        {
+            return xs;
+        }
+
+        long beats = BeatsPerBar;
+        while (grid.BeatSeconds * beats / duration * width < MinLineSpacing)
+        {
+            beats *= 2;
+        }
+
+        for (long n = 0; ; n += beats)
+        {
+            double t = grid.TimeOfBeat(n);
+            if (t > duration)
+            {
+                break;
+            }
+
+            xs.Add(t / duration * width);
+        }
+
+        return xs;
+    }
+
+    /// <summary>
+    /// 1 列分（波形の点の範囲）の各帯域の一番大きい値（0〜1）を求める。範囲が空なら 0。
+    /// </summary>
+    /// <param name="values">帯域の点（0〜255）</param>
+    /// <param name="start">最初の点</param>
+    /// <param name="end">最後の点の次</param>
+    public static double PeakOf(IReadOnlyList<byte> values, int start, int end)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        int peak = 0;
+        for (int i = Math.Max(0, start); i < Math.Min(values.Count, end); i++)
+        {
+            peak = Math.Max(peak, values[i]);
+        }
+
+        return peak / 255.0;
+    }
+
+    /// <inheritdoc />
+    public override void Render(DrawingContext context)
+    {
+        var area = new Rect(Bounds.Size);
+        double cursorX = Math.Clamp(Progress, 0, 1) * area.Width;
+        WaveformData? wave = Waveform;
+        if (wave is { Count: > 0 })
+        {
+            // 幅が 1 ピクセルに満たなければ列は描かない（背景と暗くする分だけ）
+            context.DrawRectangle(ThemeBrushes.LcdBackground, null, area);
+            double mid = area.Height / 2;
+            int columns = (int)area.Width;
+            for (int x = 0; x < columns; x++)
+            {
+                int start = (int)((long)x * wave.Count / columns);
+                int end = Math.Max(start + 1, (int)((long)(x + 1) * wave.Count / columns));
+
+                // 低域を一番大きく後ろに、中域・高域を前に重ねる
+                DrawColumn(context, LowBrush, x, mid, PeakOf(wave.Low, start, end));
+                DrawColumn(context, MidBrush, x, mid, PeakOf(wave.Mid, start, end) * 0.75);
+                DrawColumn(context, HighBrush, x, mid, PeakOf(wave.High, start, end) * 0.5);
+            }
+
+            context.DrawRectangle(PlayedShade, null, new Rect(0, 0, cursorX, area.Height));
+            context.DrawLine(CursorPen, new Point(cursorX, 0), new Point(cursorX, area.Height));
+        }
+
+        if (Grid is BeatGrid grid)
+        {
+            foreach (double x in BarLinePositions(grid, Duration, area.Width))
+            {
+                context.DrawLine(BarPen, new Point(x, 0), new Point(x, area.Height));
+            }
+        }
+    }
+
+    private static void DrawColumn(DrawingContext context, IBrush brush, int x, double mid, double value)
+    {
+        double h = Math.Max(0.5, value * mid);
+        context.DrawRectangle(brush, null, new Rect(x, mid - h, 1, h * 2));
+    }
+}

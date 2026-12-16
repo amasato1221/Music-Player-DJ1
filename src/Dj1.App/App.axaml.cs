@@ -12,6 +12,7 @@ using Dj1.App.Update;
 using Dj1.App.Views;
 using Dj1.Core.Logging;
 using Dj1.Core.Platform;
+using Dj1.Analysis.Detection;
 using Dj1.Library;
 using Dj1.Engine.Decks;
 using MusicSoftware.Core.Diagnostics;
@@ -109,6 +110,8 @@ public sealed class App : Application
             Library = new MusicLibrary(paths.Library, _logger),
             LibraryDialogs = libraryDialogs,
             PickLibraryFolder = libraryDialogs.PickFolderAsync,
+            OpenForAnalysis = path => new WaveStreamAudioDecoder(master.AudioFiles.OpenForPlayback(path)),
+            AnalysisFolder = paths.Analysis,
         });
         window.DataContext = _host.Start();
         window.Opened += async (_, _) => await _host.RunStartupAsync();

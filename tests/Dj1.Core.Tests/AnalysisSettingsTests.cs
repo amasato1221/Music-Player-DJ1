@@ -40,4 +40,30 @@ public class AnalysisSettingsTests
         Assert.Equal(expectedMax, s.Analysis.BpmMax);
         Assert.False(s.Analysis.WhilePlaying);
     }
+
+    [Fact]
+    public void T_A79_解析の節を保存して読み直せる()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "dj1-an-" + Guid.NewGuid().ToString("N"));
+        string file = Path.Combine(dir, "settings.json");
+        try
+        {
+            var s = new Dj1Settings();
+            s.Analysis.BpmMin = 88;
+            s.Analysis.BpmMax = 175;
+            s.Analysis.WhilePlaying = false;
+            new Dj1SettingsService(new MusicSoftware.Core.Settings.JsonSettingsStore(file)).Save(s);
+
+            var loaded = new Dj1SettingsService(new MusicSoftware.Core.Settings.JsonSettingsStore(file)).Load();
+            Assert.Equal((88, 175, false), (loaded.Analysis.BpmMin, loaded.Analysis.BpmMax, loaded.Analysis.WhilePlaying));
+            Assert.Contains("\"" + Dj1SettingsService.AnalysisSection + "\"", File.ReadAllText(file));
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+    }
 }

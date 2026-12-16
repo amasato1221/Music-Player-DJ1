@@ -1,3 +1,6 @@
+using Dj1.Analysis.Detection;
+using Dj1.Analysis.Queue;
+using Dj1.Analysis.Storage;
 using Dj1.Core.Diagnostics;
 using Dj1.Core.Help;
 using Dj1.Core.Settings;
@@ -7,6 +10,7 @@ using Dj1.Engine.Decks;
 using Dj1.Engine.Mixing;
 using Dj1.Engine.Output;
 using Dj1.ViewModels;
+using Dj1.ViewModels.Analysis;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Update;
@@ -63,6 +67,9 @@ public sealed class AppHost : IDisposable
     /// <summary>最後に始めたフォルダの取り込み（起動時・ライブラリのフォルダを変えたとき。なければ null）</summary>
     public Task? LibraryScan { get; private set; }
 
+    /// <summary>ライブラリと解析のつなぎ（ライブラリか解析の部品がなければ null）</summary>
+    public LibraryAnalysisLink? Analysis { get; private set; }
+
     /// <summary>前回の異常終了の報告を裏で送っている処理（送っていなければ null。テストで終わるのを待つ）</summary>
     public Task? AbnormalExitReport { get; private set; }
 
@@ -81,6 +88,8 @@ public sealed class AppHost : IDisposable
         if (_options.Library is not null && _options.LibraryDialogs is not null)
         {
             Main.Library = new LibraryViewModel(_options.Library, () => _settings.Library.Folders, _options.LibraryDialogs, _options.Post, _options.Time);
+            Main.Library.KeyNotation = _settings.Display.KeyNotation;
+            StartAnalysis(Main.Library);
             StartLibraryScan();
         }
 
@@ -152,6 +161,7 @@ public sealed class AppHost : IDisposable
             LibraryFolders = Main!.Library is not null && _options.PickLibraryFolder is not null
                 ? new LibraryFoldersViewModel(_settings.Library.Folders, _options.PickLibraryFolder)
                 : null,
+            Analysis = Analysis is not null ? new AnalysisSettingsViewModel(_settings.Analysis, _settings.Display.KeyNotation) : null,
         };
 
         bool saved = await _options.Dialogs.ShowSettingsAsync(vm);
@@ -166,6 +176,16 @@ public sealed class AppHost : IDisposable
                 LibrarySettings library = vm.LibraryFolders.BuildResult();
                 foldersChanged = !library.Folders.SequenceEqual(_settings.Library.Folders, StringComparer.OrdinalIgnoreCase);
                 _settings.Library = library;
+            }
+
+            if (vm.Analysis is not null)
+            {
+                _settings.Analysis = vm.Analysis.BuildResult();
+                _settings.Display.KeyNotation = vm.Analysis.SelectedNotation.Value;
+                Analysis!.ApplySettings(_settings.Analysis);
+                Main.Library!.KeyNotation = _settings.Display.KeyNotation;
+                SetDeckKeyNotation();
+                Analysis.RefreshDecks();
             }
 
             _settingsService.Save(_settings);
@@ -234,11 +254,50 @@ public sealed class AppHost : IDisposable
             Updates.OnAppExit(restart: false);
         }
 
+        Analysis?.Dispose();
         Output.Dispose();
         _logger.Info("終了しました");
     }
 
     /// <summary>ライブラリのフォルダを裏で調べる（フォルダが未登録なら案内だけ）。失敗してもアプリは止めない。</summary>
+    private void StartAnalysis(LibraryViewModel library)
+    {
+        if (_options.OpenForAnalysis is null || _options.AnalysisFolder is null)
+        {
+            return;
+        }
+
+        var store = new AnalysisStore(_options.AnalysisFolder);
+        var queue = new AnalysisQueue(new TrackAnalyzer(_options.OpenForAnalysis), store, _logger);
+        Analysis = new LibraryAnalysisLink(_options.Library!, queue, store, _options.Post);
+        Analysis.ApplySettings(_settings.Analysis);
+        Analysis.FailuresChanged += (_, _) => library.RefreshRows();
+        library.IsAnalysisFailed = Analysis.IsFailed;
+        library.ReanalyzeRequested += (_, track) => Analysis.Reanalyze(track);
+        SetDeckKeyNotation();
+        Analysis.AttachDecks(Main!.Decks);
+
+        // デッキが鳴っている間は、設定によって解析を待つ
+        Analysis.SetPlaying(Main.IsPerforming);
+        Main.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.IsPerforming))
+            {
+                Analysis.SetPlaying(Main.IsPerforming);
+            }
+        };
+        Analysis.Start();
+    }
+
+    /// <summary>デッキのキーの表記を設定に合わせる。</summary>
+    private void SetDeckKeyNotation()
+    {
+        foreach (var deck in Main!.Decks)
+        {
+            deck.KeyNotation = _settings.Display.KeyNotation;
+        }
+    }
+
     private void StartLibraryScan() => LibraryScan = ScanSafeAsync(Main!.Library!);
 
     private async Task ScanSafeAsync(LibraryViewModel library)
