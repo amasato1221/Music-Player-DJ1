@@ -5,6 +5,8 @@
   -->
   <ItemGroup>
     <PackageVersion Include="NAudio.Core" Version="3.3.0" />
+    <!-- キー固定の時間伸縮（C# だけで動く。LGPL-2.1） -->
+    <PackageVersion Include="SoundTouch.Net" Version="2.3.2" />
     <PackageVersion Include="Avalonia" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.1" />
