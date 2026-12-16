@@ -78,6 +78,19 @@ public sealed class DisplaySettings
     public KeyNotation KeyNotation { get; set; } = KeyNotation.Name;
 }
 
+/// <summary>解析の設定（"analysis" 節、詳細設計書 4.2・9章）。</summary>
+public sealed class AnalysisSettings
+{
+    /// <summary>BPM の範囲の下限（解析した BPM を倍・半分にしてこの範囲に入れる）</summary>
+    public int BpmMin { get; set; } = 70;
+
+    /// <summary>BPM の範囲の上限</summary>
+    public int BpmMax { get; set; } = 180;
+
+    /// <summary>演奏中も解析する（オフなら演奏中は解析を待つ）</summary>
+    public bool WhilePlaying { get; set; } = true;
+}
+
 /// <summary>ライブラリの設定（library 節）。</summary>
 public sealed class LibrarySettings
 {
@@ -96,6 +109,9 @@ public sealed class Dj1Settings
 
     /// <summary>表示</summary>
     public DisplaySettings Display { get; set; } = new();
+
+    /// <summary>解析</summary>
+    public AnalysisSettings Analysis { get; set; } = new();
 
     /// <summary>ライブラリ</summary>
     public LibrarySettings Library { get; set; } = new();

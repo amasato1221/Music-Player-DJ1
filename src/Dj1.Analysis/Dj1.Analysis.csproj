@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- DJ1 の曲解析（BPM・拍の線・キー・波形、解析結果の保存、順番待ち。詳細設計書 4章）。画面に依存しない -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Dj1.Analysis</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Dj1.Core\Dj1.Core.csproj" />
+    <!-- テンポ検出（OnsetEnvelope・TempoDetector）・FFT・フィルター・読み込みの約束事（IAudioDecoder） -->
+    <ProjectReference Include="..\..\external\p1\src\MusicSoftware.Audio\MusicSoftware.Audio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dj1.Analysis.Tests" />
+  </ItemGroup>
+</Project>
