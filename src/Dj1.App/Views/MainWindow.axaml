@@ -16,12 +16,12 @@
         Width="1600" Height="900" MinWidth="1280" MinHeight="720"
         WindowStartupLocation="CenterScreen">
   <Window.DataTemplates>
-    <!-- デッキ 1 台（F-11〜F-18）。上から 曲名・BPM・キー・マスター ／ 全体波形 ／ ジョグ・時間・ループ・CUE・PLAY・SYNC・テンポ・キー固定 -->
+    <!-- デッキ 1 台（F-11〜F-18）。上から 曲名・BPM・キー・ループの IN/OUT・マスター ／ 全体波形 ／ ジョグ・時間・自動ループ・CUE・PLAY・SYNC・テンポ・キー固定 -->
     <DataTemplate DataType="vm:DeckSlotViewModel">
       <Border Classes="panel deck" x:Name="DeckPanel" BorderBrush="{Binding Number, Converter={x:Static c:DeckBrushConverter.Instance}}" BorderThickness="1,3,1,1"
               AutomationProperties.Name="{Binding AccessibleName}" DragDrop.AllowDrop="True">
         <Grid RowDefinitions="Auto,Auto,*" RowSpacing="3">
-          <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="6">
             <Border Width="22" Height="22" CornerRadius="4" VerticalAlignment="Center" Background="{Binding Number, Converter={x:Static c:DeckBrushConverter.Instance}}">
               <TextBlock Text="{Binding Number}" Foreground="#0D0F12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
@@ -37,10 +37,17 @@
               <TextBlock x:Name="KeyText" Classes="deckvalue" Text="{Binding KeyText}" />
               <TextBlock Classes="knoblabel" Text="キー" />
             </StackPanel>
-            <Button Grid.Column="4" x:Name="MasterButton" Classes="mini" MinWidth="0" Padding="5,0" Content="マスター" Classes.on="{Binding IsMaster}"
+            <!-- 手動ループ（F-18） -->
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+              <Button x:Name="LoopInButton" Classes="mini fxsmall" Width="22" Classes.on="{Binding IsLoopInSet}" Content="IN" Command="{Binding LoopInCommand}"
+                      ToolTip.Tip="ループの始め（解析済みなら一番近い拍に揃える）" AutomationProperties.Name="ループの始め" />
+              <Button x:Name="LoopOutButton" Classes="mini fxsmall" Width="30" Padding="0" Content="OUT" Command="{Binding LoopOutCommand}"
+                      ToolTip.Tip="ループの終わり（IN からここまでをくり返す。ループ中なら終わりを動かす）" AutomationProperties.Name="ループの終わり" />
+            </StackPanel>
+            <Button Grid.Column="5" x:Name="MasterButton" Classes="mini" MinWidth="0" Padding="5,0" Content="マスター" Classes.on="{Binding IsMaster}"
                     Command="{Binding SetMasterCommand}" VerticalAlignment="Center"
                     ToolTip.Tip="このデッキをマスターにする（SYNC したデッキはマスターの BPM と拍に合わせます。解析済みの曲だけ）" AutomationProperties.Name="マスターにする" />
-            <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+            <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
               <Button x:Name="OpenButton" Classes="mini" MinWidth="40" Content="開く" Command="{Binding OpenFileCommand}"
                       ToolTip.Tip="曲のファイルを選んで読み込む（ファイルをここへドラッグしても読み込めます）" AutomationProperties.Name="曲を開く" />
               <Button x:Name="EjectButton" Classes="mini" MinWidth="26" Content="⏏" Command="{Binding EjectCommand}"
@@ -68,7 +75,7 @@
                   <TextBlock x:Name="Elapsed" Classes="decktime" Text="{Binding ElapsedText}" ToolTip.Tip="経過時間" />
                   <TextBlock x:Name="Remaining" Classes="decktime dim" Text="{Binding RemainingText}" ToolTip.Tip="残り時間" />
                 </StackPanel>
-                <!-- ループ（F-18）。÷2・拍の数（押すと自動ループの入・切）・×2・手動の IN・OUT -->
+                <!-- 自動ループ（F-18）。½・拍の数（押すと自動ループの入・切）・×2。手動の IN・OUT は上の行 -->
                 <StackPanel Grid.Column="1" x:Name="LoopBar" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
                   <Button x:Name="LoopHalveButton" Classes="mini fxsmall" Content="½" Command="{Binding HalveLoopCommand}"
                           ToolTip.Tip="ループの拍の数を半分にする（ループ中ならループも縮める）" AutomationProperties.Name="ループを半分に" />
@@ -77,10 +84,6 @@
                           ToolTip.Tip="自動ループ（今の位置の拍からこの拍の数でくり返す。ループ中に押すとやめる。解析済みの曲だけ）" AutomationProperties.Name="自動ループ" />
                   <Button x:Name="LoopDoubleButton" Classes="mini fxsmall" Width="22" Padding="0" Content="×2" Command="{Binding DoubleLoopCommand}"
                           ToolTip.Tip="ループの拍の数を倍にする（ループ中ならループも伸ばす）" AutomationProperties.Name="ループを倍に" />
-                  <Button x:Name="LoopInButton" Classes="mini fxsmall" Width="22" Classes.on="{Binding IsLoopInSet}" Content="IN" Command="{Binding LoopInCommand}"
-                          ToolTip.Tip="ループの始め（解析済みなら一番近い拍に揃える）" AutomationProperties.Name="ループの始め" />
-                  <Button x:Name="LoopOutButton" Classes="mini fxsmall" Width="30" Padding="0" Content="OUT" Command="{Binding LoopOutCommand}"
-                          ToolTip.Tip="ループの終わり（IN からここまでをくり返す。ループ中なら終わりを動かす）" AutomationProperties.Name="ループの終わり" />
                 </StackPanel>
               </Grid>
               <Grid Grid.Row="1" ColumnDefinitions="*,*,0.8*" ColumnSpacing="4" VerticalAlignment="Bottom">
