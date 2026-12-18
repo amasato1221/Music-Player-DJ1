@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Dj1.ViewModels;
 using MusicSoftware.Shared.Avalonia.Input;
 
@@ -51,9 +52,13 @@ public sealed partial class MainWindow : Window, IAudioFilePicker
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
-    /// <summary>落とされた先のデッキ（デッキの欄の中でなければ null）</summary>
+    /// <summary>
+    /// 落とされた先のデッキ（デッキの欄の中でなければ null）。
+    /// ホットキューのボタンのように別の DataContext を持つ部品の上なら、親をたどってデッキを探す。
+    /// </summary>
     internal static DeckSlotViewModel? DeckAt(object? source) =>
-        (source as StyledElement)?.DataContext as DeckSlotViewModel;
+        (source as Visual)?.GetSelfAndVisualAncestors().OfType<StyledElement>()
+            .Select(e => e.DataContext).OfType<DeckSlotViewModel>().FirstOrDefault();
 
     /// <inheritdoc />
     protected override void OnDataContextChanged(EventArgs e)
@@ -109,13 +114,19 @@ public sealed partial class MainWindow : Window, IAudioFilePicker
 
     private async void OnDeckDrop(object? sender, DragEventArgs e)
     {
-        var files = FileDrop.GetPaths(e.DataTransfer);
-        if (DeckAt(e.Source) is { } deck && files.Count > 0)
+        var load = LoadDropped(e.Source, FileDrop.GetPaths(e.DataTransfer));
+        if (load is not null)
         {
             e.Handled = true;
-            await deck.LoadFileAsync(files[0]);
+            await load;
         }
     }
+
+    /// <summary>落とされたファイルの 1 つ目をその先のデッキに読み込む（デッキの外・ファイルなしなら null）。</summary>
+    /// <param name="source">落とされた先</param>
+    /// <param name="files">ファイル</param>
+    internal static Task? LoadDropped(object? source, IReadOnlyList<string> files) =>
+        DeckAt(source) is { } deck && files.Count > 0 ? deck.LoadFileAsync(files[0]) : null;
 
     /// <summary>1 秒ごとに時刻の表示を進める。</summary>
     internal void OnClockTick() => (DataContext as MainViewModel)?.Tick();
