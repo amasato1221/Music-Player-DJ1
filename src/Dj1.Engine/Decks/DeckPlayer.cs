@@ -6,7 +6,7 @@ using SoundTouch;
 namespace Dj1.Engine.Decks;
 
 /// <summary>
-/// デッキ 1 台（詳細設計書 3.2）。曲の読み込み・再生／一時停止・CUE・位置の移動・テンポ・キー固定を受け持ち、
+/// デッキ 1 台（詳細設計書 3.2）。曲の読み込み・再生／一時停止・CUE・位置の移動・テンポ・キー固定・ループを受け持ち、
 /// 音（48kHz・ステレオ・浮動小数）を <see cref="Read"/> で出す。止まっている・曲が無いときは無音を返し続ける。
 /// <para>
 /// 画面からの操作は命令キュー（ロックなし）に積み、音声スレッドが次の <see cref="Read"/> の頭で反映する。
@@ -21,6 +21,12 @@ public sealed class DeckPlayer : ISampleProvider
 
     /// <summary>ジョグでテンポを一時的に揺らせる幅（±%）</summary>
     public const double MaxBendPercent = 20;
+
+    /// <summary>SYNC が拍の位置を寄せるために速さを揺らせる幅（±%）</summary>
+    public const double MaxSyncBendPercent = 10;
+
+    /// <summary>ループの最短の長さ（秒）</summary>
+    public const double MinLoopSeconds = 0.01;
 
     /// <summary>再生を始めた・飛んだ直後に音を少しずつ大きくするフレーム数（5ms。プツッという音を防ぐ）</summary>
     internal const int RampFrames = 240;
@@ -40,6 +46,7 @@ public sealed class DeckPlayer : ISampleProvider
     // 画面のスレッドが書き、音声スレッドが読む
     private double _tempoPercent;
     private double _bendPercent;
+    private double _syncBendPercent;
     private volatile int _tempoRange = 10;
     private volatile bool _keyLock = true;
     private volatile bool _loading;
@@ -49,12 +56,21 @@ public sealed class DeckPlayer : ISampleProvider
     private volatile TrackAudio? _track;
     private double _positionFrames;
     private double _cueFrames;
+    private double _loopInFrames;
+    private double _loopOutFrames;
+    private volatile bool _looping;
 
     // 音声スレッドだけが使う
     private double _readFrames;
     private bool _stretchActive;
     private bool _flushed;
     private int _rampPos = RampFrames;
+
+    // ループで頭へ戻った直後のつなぎ目（音声スレッドだけが使う）。戻った先からこのフレーム数の間、戻る前の続きと混ぜる
+    private bool _loopSeam;
+
+    // キー固定オンで、渡す位置がループの頭へ戻ったことがあるか（聞こえている位置の折り返しに使う）
+    private bool _feedWrapped;
 
     /// <summary>作成する。</summary>
     /// <param name="number">デッキ番号（1〜4）</param>
@@ -76,6 +92,8 @@ public sealed class DeckPlayer : ISampleProvider
         CueUp,
         Seek,
         Nudge,
+        SetLoop,
+        ExitLoop,
     }
 
     /// <summary>デッキ番号（1〜4）</summary>
@@ -129,6 +147,25 @@ public sealed class DeckPlayer : ISampleProvider
         set => Volatile.Write(ref _bendPercent, Math.Clamp(value, -MaxBendPercent, MaxBendPercent));
     }
 
+    /// <summary>
+    /// SYNC が拍の位置を寄せるための一時的な揺らし（%、±<see cref="MaxSyncBendPercent"/>）。
+    /// 画面の SYNC が毎回のずれから決めて書き、ずれが無くなれば 0 にする。
+    /// </summary>
+    public double SyncBendPercent
+    {
+        get => Volatile.Read(ref _syncBendPercent);
+        set => Volatile.Write(ref _syncBendPercent, Math.Clamp(value, -MaxSyncBendPercent, MaxSyncBendPercent));
+    }
+
+    /// <summary>ループ中か（ループの範囲が決まっていて、範囲の終わりで頭へ戻る）</summary>
+    public bool IsLooping => _looping;
+
+    /// <summary>ループの始め（秒。ループ中でなければ意味を持たない）</summary>
+    public double LoopInSeconds => Volatile.Read(ref _loopInFrames) / TrackAudio.SampleRate;
+
+    /// <summary>ループの終わり（秒。ループ中でなければ意味を持たない）</summary>
+    public double LoopOutSeconds => Volatile.Read(ref _loopOutFrames) / TrackAudio.SampleRate;
+
     /// <summary>キー固定（オンならテンポを変えても音程を保つ）</summary>
     public bool KeyLock
     {
@@ -137,7 +174,7 @@ public sealed class DeckPlayer : ISampleProvider
     }
 
     /// <summary>今の速さの倍率（1 が元の速さ）</summary>
-    public double Rate => Math.Max(0.1, 1 + ((TempoPercent + BendPercent) / 100.0));
+    public double Rate => Math.Max(0.1, 1 + ((TempoPercent + BendPercent + SyncBendPercent) / 100.0));
 
     /// <summary>
     /// 曲を読み込む（裏の作業で全体を展開し、終わったら載せ替える。CUE 点は曲の頭）。
@@ -194,6 +231,19 @@ public sealed class DeckPlayer : ISampleProvider
     /// <summary>今の位置から前後に動かす（停止中のジョグ）。曲の範囲に収める。</summary>
     /// <param name="deltaSeconds">動かす量（秒、負で戻る）</param>
     public void Nudge(double deltaSeconds) => _commands.Enqueue(new Command(CommandKind.Nudge, deltaSeconds));
+
+    /// <summary>
+    /// ループを決めて始める（曲の範囲に収める。短すぎる・曲が無いときは何もしない）。
+    /// 今の位置が終わりを過ぎていれば、ループの長さで折り返した位置へ移る（OUT を押した・ループを半分にした）。
+    /// 始めより前なら、そこまで進んだところからループする。
+    /// </summary>
+    /// <param name="inSeconds">始め（秒）</param>
+    /// <param name="outSeconds">終わり（秒）</param>
+    public void SetLoop(double inSeconds, double outSeconds) =>
+        _commands.Enqueue(new Command(CommandKind.SetLoop, inSeconds, null, outSeconds));
+
+    /// <summary>ループをやめる（位置はそのまま続ける）。</summary>
+    public void ExitLoop() => _commands.Enqueue(new Command(CommandKind.ExitLoop));
 
     /// <summary>音を出す（音声スレッドから呼ばれる。いつも要求どおりの数を返す）。</summary>
     /// <param name="buffer">書き込む先</param>
@@ -283,6 +333,7 @@ public sealed class DeckPlayer : ISampleProvider
         {
             case CommandKind.Load:
                 _track = command.Track;
+                _looping = false;
                 _state = DeckState.Paused;
                 SetCue(0);
                 JumpTo(0);
@@ -290,6 +341,7 @@ public sealed class DeckPlayer : ISampleProvider
                 break;
             case CommandKind.Eject:
                 _track = null;
+                _looping = false;
                 _state = DeckState.Empty;
                 SetCue(0);
                 JumpTo(0);
@@ -321,22 +373,29 @@ public sealed class DeckPlayer : ISampleProvider
                 else if (_state == DeckState.Playing)
                 {
                     _state = DeckState.Paused;
-                    JumpTo(_cueFrames);
+                    JumpOutside(_cueFrames);
                 }
 
                 break;
             case CommandKind.CueUp when _state == DeckState.CuePreview:
                 _state = DeckState.Paused;
-                JumpTo(_cueFrames);
+                JumpOutside(_cueFrames);
                 break;
             case CommandKind.Seek when track is not null:
-                JumpTo(Math.Clamp(command.Value * TrackAudio.SampleRate, 0, track.FrameCount));
+                JumpOutside(Math.Clamp(command.Value * TrackAudio.SampleRate, 0, track.FrameCount));
+                break;
+            case CommandKind.SetLoop when track is not null:
+                ApplyLoop(track, command.Value, command.Value2);
+                break;
+            case CommandKind.ExitLoop:
+                _looping = false;
+                _feedWrapped = false;
                 break;
             default:
                 // 停止中のジョグ。曲が無いときの操作、CUE を押していないときに離した、などは何もしない
                 if (command.Kind == CommandKind.Nudge && track is not null)
                 {
-                    JumpTo(Math.Clamp(Volatile.Read(ref _positionFrames) + (command.Value * TrackAudio.SampleRate), 0, track.FrameCount));
+                    JumpOutside(Math.Clamp(Volatile.Read(ref _positionFrames) + (command.Value * TrackAudio.SampleRate), 0, track.FrameCount));
                 }
 
                 break;
@@ -345,12 +404,47 @@ public sealed class DeckPlayer : ISampleProvider
 
     private void SetCue(double frames) => Volatile.Write(ref _cueFrames, frames);
 
+    /// <summary>ループを決める。今の位置が終わりを過ぎていれば折り返す。</summary>
+    private void ApplyLoop(TrackAudio track, double inSeconds, double outSeconds)
+    {
+        double inFrames = Math.Clamp(inSeconds * TrackAudio.SampleRate, 0, track.FrameCount);
+        double outFrames = Math.Clamp(outSeconds * TrackAudio.SampleRate, 0, track.FrameCount);
+        double length = outFrames - inFrames;
+        if (!(length >= MinLoopSeconds * TrackAudio.SampleRate))
+        {
+            // 短すぎる・逆向き（NaN を含む）は受け付けない
+            return;
+        }
+
+        Volatile.Write(ref _loopInFrames, inFrames);
+        Volatile.Write(ref _loopOutFrames, outFrames);
+        _looping = true;
+        double pos = Volatile.Read(ref _positionFrames);
+        if (pos >= outFrames)
+        {
+            JumpTo(inFrames + ((pos - inFrames) % length));
+        }
+    }
+
+    /// <summary>位置を飛ばす。ループの範囲の外へ飛んだらループをやめる。</summary>
+    private void JumpOutside(double frames)
+    {
+        if (_looping && (frames < Volatile.Read(ref _loopInFrames) || frames >= Volatile.Read(ref _loopOutFrames)))
+        {
+            _looping = false;
+        }
+
+        JumpTo(frames);
+    }
+
     private void JumpTo(double frames)
     {
         _readFrames = frames;
         Volatile.Write(ref _positionFrames, frames);
         _stretch.Clear();
         _flushed = false;
+        _loopSeam = false;
+        _feedWrapped = false;
         StartRamp();
     }
 
@@ -380,23 +474,36 @@ public sealed class DeckPlayer : ISampleProvider
         double rate = Rate;
         double pos = _readFrames;
         int last = track.FrameCount - 1;
-        var s = track.Samples;
+        bool looping = _looping;
+        double loopIn = Volatile.Read(ref _loopInFrames);
+        double loopOut = Volatile.Read(ref _loopOutFrames);
+        double loopLength = loopOut - loopIn;
         int n = 0;
         for (; n < frames; n++)
         {
+            if (looping && pos >= loopOut)
+            {
+                // ループの終わりを越えた。越えた分を残して頭へ戻り、つなぎ目を混ぜ始める
+                pos = loopIn + PositiveModulo(pos - loopIn, loopLength);
+                _loopSeam = true;
+            }
+
             if (pos > last)
             {
                 break;
             }
 
-            int i = (int)pos;
-            float t = (float)(pos - i);
-            int im1 = Math.Max(i - 1, 0);
-            int i1 = Math.Min(i + 1, last);
-            int i2 = Math.Min(i + 2, last);
+            float seam = SeamWeight(looping, pos, loopIn);
             for (int c = 0; c < Ch; c++)
             {
-                buffer[(n * Ch) + c] = Hermite(s[(im1 * Ch) + c], s[(i * Ch) + c], s[(i1 * Ch) + c], s[(i2 * Ch) + c], t);
+                float v = SampleAt(track, pos, c);
+                if (seam < 1f)
+                {
+                    // 戻る前の続き（ループの終わりから先）から、戻った先へ少しずつ移す
+                    v = (v * seam) + (SampleAt(track, pos + loopLength, c) * (1f - seam));
+                }
+
+                buffer[(n * Ch) + c] = v;
             }
 
             pos += rate;
@@ -405,6 +512,48 @@ public sealed class DeckPlayer : ISampleProvider
         _readFrames = pos;
         Volatile.Write(ref _positionFrames, Math.Min(pos, track.FrameCount));
         return n;
+    }
+
+    /// <summary>0 以上 length 未満に折り返す余り。</summary>
+    internal static double PositiveModulo(double value, double length)
+    {
+        double r = value % length;
+        return r < 0 ? r + length : r;
+    }
+
+    /// <summary>位置 pos（フレーム、小数あり）の音を補間で読む。曲の外は端の値。</summary>
+    private static float SampleAt(TrackAudio track, double pos, int c)
+    {
+        int last = track.FrameCount - 1;
+        var s = track.Samples;
+        pos = Math.Min(pos, last);
+        int i = (int)pos;
+        float t = (float)(pos - i);
+        int im1 = Math.Max(i - 1, 0);
+        int i1 = Math.Min(i + 1, last);
+        int i2 = Math.Min(i + 2, last);
+        return Hermite(s[(im1 * Ch) + c], s[(i * Ch) + c], s[(i1 * Ch) + c], s[(i2 * Ch) + c], t);
+    }
+
+    /// <summary>
+    /// ループのつなぎ目の混ぜ具合（1 で戻った先の音だけ）。頭へ戻った直後の <see cref="RampFrames"/> の間は 0 から 1 へ上げる。
+    /// それを過ぎたら、またはループをやめたら、つなぎ目を終える。
+    /// </summary>
+    private float SeamWeight(bool looping, double pos, double loopIn)
+    {
+        if (!_loopSeam)
+        {
+            return 1f;
+        }
+
+        double into = pos - loopIn;
+        if (!looping || into >= RampFrames)
+        {
+            _loopSeam = false;
+            return 1f;
+        }
+
+        return (float)(Math.Max(into, 0) / RampFrames);
     }
 
     /// <summary>キー固定オン: SoundTouch の時間伸縮で、音程を保ったまま速さだけ変える。</summary>
@@ -432,13 +581,10 @@ public sealed class DeckPlayer : ISampleProvider
                 break;
             }
 
-            int start = (int)_readFrames;
-            int count = Math.Min(FeedFrames, track.FrameCount - start);
+            int count = FeedLoop(track);
             if (count > 0)
             {
-                Array.Copy(track.Samples, start * Ch, _feed, 0, count * Ch);
                 _stretch.PutSamples(_feed, count);
-                _readFrames = start + count;
             }
             else if (!_flushed)
             {
@@ -454,9 +600,68 @@ public sealed class DeckPlayer : ISampleProvider
 
         // 聞こえている位置 = 渡した位置 − まだ処理していない分 − 出す前の分（出力 1 フレームは入力 rate フレーム分）
         double heard = _readFrames - _stretch.UnprocessedSampleCount - (_stretch.AvailableSamples * rate);
+        double loopIn = Volatile.Read(ref _loopInFrames);
+        double loopOut = Volatile.Read(ref _loopOutFrames);
+        if (_looping && (_feedWrapped || heard >= loopOut))
+        {
+            // 渡す位置は頭へ戻ったが、聞こえているのはまだ戻る前の終わりのあたり（または時間伸縮に残った分が終わりを越えている）。
+            // ループの範囲へ折り返す
+            heard = loopIn + PositiveModulo(heard - loopIn, loopOut - loopIn);
+        }
+
         Volatile.Write(ref _positionFrames, Math.Clamp(heard, 0, track.FrameCount));
         return done;
     }
 
-    private readonly record struct Command(CommandKind Kind, double Value = 0, TrackAudio? Track = null);
+    /// <summary>
+    /// 時間伸縮へ渡す分を <see cref="_feed"/> に入れて、そのフレーム数を返す（曲の終わりなら 0）。
+    /// ループ中は終わりの手前で区切り、終わりに来たら頭へ戻ってつなぎ目を混ぜる。
+    /// </summary>
+    private int FeedLoop(TrackAudio track)
+    {
+        bool looping = _looping;
+        double loopIn = Volatile.Read(ref _loopInFrames);
+        int loopEnd = (int)Volatile.Read(ref _loopOutFrames);
+        if (looping && _readFrames >= loopEnd)
+        {
+            // 渡す位置がループの終わりに来た（ループを決めた・縮めたときに既に越えていた分も折り返す）
+            _readFrames = loopIn + PositiveModulo(_readFrames - loopEnd, loopEnd - loopIn);
+            _loopSeam = true;
+            _feedWrapped = true;
+        }
+
+        int start = (int)_readFrames;
+        int end = looping ? loopEnd : track.FrameCount;
+        int count = Math.Min(FeedFrames, end - start);
+        if (count <= 0)
+        {
+            return 0;
+        }
+
+        Array.Copy(track.Samples, start * Ch, _feed, 0, count * Ch);
+        if (_loopSeam)
+        {
+            int length = loopEnd - (int)loopIn;
+            for (int f = 0; f < count; f++)
+            {
+                float seam = SeamWeight(looping, start + f, loopIn);
+                if (seam >= 1f)
+                {
+                    break;
+                }
+
+                int other = start + f + length;
+                for (int c = 0; c < Ch; c++)
+                {
+                    float tail = other < track.FrameCount ? track.Samples[(other * Ch) + c] : 0f;
+                    _feed[(f * Ch) + c] = (_feed[(f * Ch) + c] * seam) + (tail * (1f - seam));
+                }
+            }
+        }
+
+        _readFrames = start + count;
+        return count;
+    }
+
+    private readonly record struct Command(CommandKind Kind, double Value = 0, TrackAudio? Track = null, double Value2 = 0);
 }

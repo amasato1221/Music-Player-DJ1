@@ -36,6 +36,9 @@ public sealed class DeckSlotViewModel : ObservableObject
     /// <summary>値が無いときの表示（BPM・キー）</summary>
     public const string NoValueText = "—";
 
+    /// <summary>自動ループの拍の数の初期値</summary>
+    public const double DefaultLoopBeats = 4;
+
     private readonly DeckPlayer _deck;
     private readonly TimeProvider _time;
     private readonly Func<IAudioFilePicker?> _picker;
@@ -63,6 +66,13 @@ public sealed class DeckSlotViewModel : ObservableObject
     private string? _errorText;
     private DateTimeOffset _errorUntil;
     private double _jogAngle;
+    private bool _isMaster;
+    private bool _isSyncOn;
+    private bool _isLooping;
+    private double _loopBeats = DefaultLoopBeats;
+    private double? _pendingLoopIn;
+    private double _loopStartProgress;
+    private double _loopEndProgress;
 
     /// <summary>作成する。</summary>
     /// <param name="deck">エンジンのデッキ</param>
@@ -89,7 +99,20 @@ public sealed class DeckSlotViewModel : ObservableObject
         ResetTempoCommand = new RelayCommand(() => TempoPercent = 0);
         OpenFileCommand = new RelayCommand(async () => await OpenFileAsync());
         EjectCommand = new RelayCommand(() => _deck.Eject());
+        ToggleSyncCommand = new RelayCommand(() => IsSyncOn = !IsSyncOn);
+        SetMasterCommand = new RelayCommand(() => MasterRequested?.Invoke(this, EventArgs.Empty), () => HasTrack && Grid is not null);
+        AutoLoopCommand = new RelayCommand(ToggleAutoLoop, () => IsLooping || (HasTrack && Grid is not null));
+        HalveLoopCommand = new RelayCommand(() => ResizeLoop(0.5));
+        DoubleLoopCommand = new RelayCommand(() => ResizeLoop(2));
+        LoopInCommand = new RelayCommand(SetLoopIn, () => HasTrack);
+        LoopOutCommand = new RelayCommand(SetLoopOut, () => HasTrack && (_pendingLoopIn is not null || IsLooping));
     }
+
+    /// <summary>「マスターにする」が押されたときに発生する（<see cref="TempoSync"/> が受ける）。</summary>
+    public event EventHandler? MasterRequested;
+
+    /// <summary>SYNC を入れた・切ったときに発生する（<see cref="TempoSync"/> がすぐ合わせ直す）。</summary>
+    public event EventHandler? SyncChanged;
 
     /// <summary>デッキ番号（1〜4）</summary>
     public int Number => _deck.Number;
@@ -122,6 +145,7 @@ public sealed class DeckSlotViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsCuePreview));
                 OnPropertyChanged(nameof(IsLoading));
                 OnPropertyChanged(nameof(HasTrack));
+                RaiseDeckCommands();
             }
         }
     }
@@ -248,6 +272,7 @@ public sealed class DeckSlotViewModel : ObservableObject
         KeyText = done ? result!.Key?.Format(KeyNotation) ?? NoValueText : NoValueText;
         Grid = done ? result!.Grid : null;
         BandWaveform = done ? result!.Waveform : null;
+        RaiseDeckCommands();
     }
 
     /// <summary>曲の BPM（解析が無ければ null）</summary>
@@ -283,9 +308,76 @@ public sealed class DeckSlotViewModel : ObservableObject
             _deck.TempoPercent = value;
             if (_deck.TempoPercent != before)
             {
+                // 手でテンポを動かしたら SYNC はやめる（マスターは SYNC を入れたままでよい）
+                if (_isSyncOn && !_isMaster)
+                {
+                    IsSyncOn = false;
+                }
+
                 OnTempoChanged();
             }
         }
+    }
+
+    /// <summary>マスターのデッキか（<see cref="TempoSync"/> が決める）</summary>
+    public bool IsMaster
+    {
+        get => _isMaster;
+        internal set => SetProperty(ref _isMaster, value);
+    }
+
+    /// <summary>SYNC 中か（マスターの BPM と拍に合わせ続ける）</summary>
+    public bool IsSyncOn
+    {
+        get => _isSyncOn;
+        set
+        {
+            if (SetProperty(ref _isSyncOn, value))
+            {
+                if (!value)
+                {
+                    _deck.SyncBendPercent = 0;
+                }
+
+                SyncChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+    }
+
+    /// <summary>ループ中か</summary>
+    public bool IsLooping
+    {
+        get => _isLooping;
+        private set
+        {
+            if (SetProperty(ref _isLooping, value))
+            {
+                RaiseDeckCommands();
+            }
+        }
+    }
+
+    /// <summary>自動ループの拍の数（1/4〜32）</summary>
+    public double LoopBeats => _loopBeats;
+
+    /// <summary>自動ループの拍の数の表示（1/4・1/2・1・2…）</summary>
+    public string LoopBeatsText => BeatMath.FormatBeats(_loopBeats);
+
+    /// <summary>ループの IN を押してまだ OUT を押していないか</summary>
+    public bool IsLoopInSet => _pendingLoopIn is not null;
+
+    /// <summary>ループの始めの位置（0〜1。ループ中でなければ 0）</summary>
+    public double LoopStartProgress
+    {
+        get => _loopStartProgress;
+        private set => SetProperty(ref _loopStartProgress, value);
+    }
+
+    /// <summary>ループの終わりの位置（0〜1。ループ中でなければ 0）</summary>
+    public double LoopEndProgress
+    {
+        get => _loopEndProgress;
+        private set => SetProperty(ref _loopEndProgress, value);
     }
 
     /// <summary>テンポの表示（例「+1.50%」）</summary>
@@ -332,6 +424,27 @@ public sealed class DeckSlotViewModel : ObservableObject
 
     /// <summary>再生／一時停止</summary>
     public RelayCommand PlayPauseCommand { get; }
+
+    /// <summary>SYNC の入・切</summary>
+    public RelayCommand ToggleSyncCommand { get; }
+
+    /// <summary>マスターにする（曲と拍の線があるときだけ）</summary>
+    public RelayCommand SetMasterCommand { get; }
+
+    /// <summary>自動ループ（今の位置から <see cref="LoopBeats"/> 拍）の入・切。ループ中なら切る</summary>
+    public RelayCommand AutoLoopCommand { get; }
+
+    /// <summary>ループの拍の数を半分にする（ループ中ならループも縮める）</summary>
+    public RelayCommand HalveLoopCommand { get; }
+
+    /// <summary>ループの拍の数を倍にする（ループ中ならループも伸ばす）</summary>
+    public RelayCommand DoubleLoopCommand { get; }
+
+    /// <summary>手動ループの IN（拍の線があれば一番近い拍に揃える）</summary>
+    public RelayCommand LoopInCommand { get; }
+
+    /// <summary>手動ループの OUT（IN から今の位置までをループにする。ループ中なら終わりを動かす）</summary>
+    public RelayCommand LoopOutCommand { get; }
 
     /// <summary>CUE を押した</summary>
     public RelayCommand CueDownCommand { get; }
@@ -448,6 +561,10 @@ public sealed class DeckSlotViewModel : ObservableObject
         RemainingText = "-" + FormatTime(duration - position);
         Progress = duration > 0 ? position / duration : 0;
         CueProgress = duration > 0 ? _deck.CuePointSeconds / duration : 0;
+        IsLooping = _deck.IsLooping;
+        // ループ中なら曲があるので長さは 0 より大きい
+        LoopStartProgress = IsLooping ? _deck.LoopInSeconds / duration : 0;
+        LoopEndProgress = IsLooping ? _deck.LoopOutSeconds / duration : 0;
         JogAngle = position / 1.8 * 360 % 360;
 
         // 再生中のジョグの揺らしは、手を止めると少しずつ戻る
@@ -457,6 +574,93 @@ public sealed class DeckSlotViewModel : ObservableObject
         {
             ErrorText = null;
         }
+    }
+
+    /// <summary>
+    /// SYNC でテンポを合わせる（<see cref="TempoSync"/> から）。幅に入らなければ幅を広げる。手で動かしたことにはしない。
+    /// </summary>
+    /// <param name="percent">テンポ（%）</param>
+    /// <param name="range">テンポが入る一番狭い幅（±%）</param>
+    internal void ApplySyncTempo(double percent, int range)
+    {
+        if (range > _deck.TempoRange)
+        {
+            _deck.TempoRange = range;
+            OnTempoRangeChanged();
+        }
+
+        double before = _deck.TempoPercent;
+        _deck.TempoPercent = percent;
+        if (_deck.TempoPercent != before)
+        {
+            OnTempoChanged();
+        }
+    }
+
+    private void ToggleAutoLoop()
+    {
+        if (_deck.IsLooping)
+        {
+            _deck.ExitLoop();
+            return;
+        }
+
+        // 実行できるのは曲と拍の線があるときだけ（CanExecute で確かめ済み）
+        var grid = _grid!;
+        double start = BeatMath.LoopStart(grid, _deck.PositionSeconds, _loopBeats);
+        _deck.SetLoop(start, start + (_loopBeats * grid.BeatSeconds));
+    }
+
+    private void ResizeLoop(double factor)
+    {
+        double beats = Math.Clamp(_loopBeats * factor, BeatMath.MinLoopBeats, BeatMath.MaxLoopBeats);
+        if (beats == _loopBeats)
+        {
+            // 端まで来ていれば何もしない
+            return;
+        }
+
+        _loopBeats = beats;
+        OnPropertyChanged(nameof(LoopBeats));
+        OnPropertyChanged(nameof(LoopBeatsText));
+        if (_deck.IsLooping)
+        {
+            double loopIn = _deck.LoopInSeconds;
+            _deck.SetLoop(loopIn, loopIn + ((_deck.LoopOutSeconds - loopIn) * factor));
+        }
+    }
+
+    private void SetLoopIn()
+    {
+        _pendingLoopIn = Snap(_deck.PositionSeconds);
+        OnPropertyChanged(nameof(IsLoopInSet));
+        LoopOutCommand.RaiseCanExecuteChanged();
+    }
+
+    private void SetLoopOut()
+    {
+        double loopIn = _pendingLoopIn ?? _deck.LoopInSeconds;
+        double loopOut = Snap(_deck.PositionSeconds);
+        if (loopOut - loopIn < DeckPlayer.MinLoopSeconds && _grid is not null)
+        {
+            // 拍に揃えたら IN と同じ（または前）になった。1 拍のループにする
+            loopOut = loopIn + _grid.BeatSeconds;
+        }
+
+        _deck.SetLoop(loopIn, loopOut);
+        _pendingLoopIn = null;
+        OnPropertyChanged(nameof(IsLoopInSet));
+    }
+
+    /// <summary>拍の線があれば一番近い拍の位置に揃える。</summary>
+    private double Snap(double seconds) => _grid is null ? seconds : Math.Max(0, _grid.NearestBeatTime(seconds));
+
+    private void RaiseDeckCommands()
+    {
+        SetMasterCommand.RaiseCanExecuteChanged();
+        AutoLoopCommand.RaiseCanExecuteChanged();
+        LoopInCommand.RaiseCanExecuteChanged();
+        LoopOutCommand.RaiseCanExecuteChanged();
     }
 
     private void Jog(double pixels)
@@ -477,13 +681,18 @@ public sealed class DeckSlotViewModel : ObservableObject
         int next = (ranges.ToList().IndexOf(_deck.TempoRange) + 1) % ranges.Count;
         double before = _deck.TempoPercent;
         _deck.TempoRange = ranges[next];
-        OnPropertyChanged(nameof(TempoRange));
-        OnPropertyChanged(nameof(TempoMinimum));
-        OnPropertyChanged(nameof(TempoRangeText));
+        OnTempoRangeChanged();
         if (_deck.TempoPercent != before)
         {
             OnTempoChanged();
         }
+    }
+
+    private void OnTempoRangeChanged()
+    {
+        OnPropertyChanged(nameof(TempoRange));
+        OnPropertyChanged(nameof(TempoMinimum));
+        OnPropertyChanged(nameof(TempoRangeText));
     }
 
     private void OnTempoChanged()

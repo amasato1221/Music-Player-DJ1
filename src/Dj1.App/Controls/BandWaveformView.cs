@@ -32,6 +32,14 @@ public sealed class BandWaveformView : Control
     public static readonly StyledProperty<double> ProgressProperty =
         AvaloniaProperty.Register<BandWaveformView, double>(nameof(Progress));
 
+    /// <summary>ループの始め（0〜1。終わり以上ならループは描かない）</summary>
+    public static readonly StyledProperty<double> LoopStartProperty =
+        AvaloniaProperty.Register<BandWaveformView, double>(nameof(LoopStart));
+
+    /// <summary>ループの終わり（0〜1）</summary>
+    public static readonly StyledProperty<double> LoopEndProperty =
+        AvaloniaProperty.Register<BandWaveformView, double>(nameof(LoopEnd));
+
     /// <summary>1 本の線に入れる拍の数（小節＝4 拍）</summary>
     public const int BeatsPerBar = 4;
 
@@ -54,10 +62,12 @@ public sealed class BandWaveformView : Control
     private static readonly IBrush PlayedShade = new ImmutableSolidColorBrush(Colors.Black, 0.45);
     private static readonly IPen BarPen = new ImmutablePen(new ImmutableSolidColorBrush(Colors.White, 0.35), 1);
     private static readonly IPen CursorPen = ThemeBrushes.CreatePen(DawPalette.Playhead, 1.5);
+    private static readonly IBrush LoopBrush = new ImmutableSolidColorBrush(Color.FromRgb(0x5C, 0xC9, 0x8B), 0.3);
+    private static readonly IPen LoopPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0x5C, 0xC9, 0x8B)), 1);
 
     static BandWaveformView()
     {
-        AffectsRender<BandWaveformView>(WaveformProperty, GridProperty, DurationProperty, ProgressProperty);
+        AffectsRender<BandWaveformView>(WaveformProperty, GridProperty, DurationProperty, ProgressProperty, LoopStartProperty, LoopEndProperty);
     }
 
     /// <summary>解析の波形</summary>
@@ -86,6 +96,38 @@ public sealed class BandWaveformView : Control
     {
         get => GetValue(ProgressProperty);
         set => SetValue(ProgressProperty, value);
+    }
+
+    /// <summary>ループの始め（0〜1）</summary>
+    public double LoopStart
+    {
+        get => GetValue(LoopStartProperty);
+        set => SetValue(LoopStartProperty, value);
+    }
+
+    /// <summary>ループの終わり（0〜1）</summary>
+    public double LoopEnd
+    {
+        get => GetValue(LoopEndProperty);
+        set => SetValue(LoopEndProperty, value);
+    }
+
+    /// <summary>
+    /// ループの範囲を描く四角（始め・終わりは 0〜1 に収め、細すぎれば 2 ピクセルにする）。終わりが始め以下なら null。
+    /// </summary>
+    /// <param name="start">始め（0〜1）</param>
+    /// <param name="end">終わり（0〜1）</param>
+    /// <param name="size">描く大きさ</param>
+    public static Rect? LoopRect(double start, double end, Size size)
+    {
+        if (!(end > start))
+        {
+            return null;
+        }
+
+        double x0 = Math.Clamp(start, 0, 1) * size.Width;
+        double x1 = Math.Clamp(end, 0, 1) * size.Width;
+        return new Rect(x0, 0, Math.Max(2, x1 - x0), size.Height);
     }
 
     /// <summary>
@@ -174,6 +216,11 @@ public sealed class BandWaveformView : Control
             {
                 context.DrawLine(BarPen, new Point(x, 0), new Point(x, area.Height));
             }
+        }
+
+        if (LoopRect(LoopStart, LoopEnd, area.Size) is Rect loop)
+        {
+            context.DrawRectangle(LoopBrush, LoopPen, loop);
         }
     }
 
