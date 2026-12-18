@@ -50,7 +50,9 @@ public sealed class MainViewModel : ObservableObject
         }
 
         Decks = [.. decks.Select(d => new DeckSlotViewModel(d, settings.Deck, time, () => FilePicker))];
-        Mixer = new MixerViewModel(mixer ?? new DjMixer());
+        mixer ??= new DjMixer();
+        Mixer = new MixerViewModel(mixer);
+        Sync = new TempoSync(Decks, mixer);
         _deckCount = settings.Deck.Count;
         _layout = settings.Display.Layout;
         Mixer.ShowKnobs = _layout != ScreenLayout.Library;
@@ -159,6 +161,9 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>デッキ 1〜4 の枠（並びは番号順。画面では左に 1・3、右に 2・4）</summary>
     public IReadOnlyList<DeckSlotViewModel> Decks { get; }
+
+    /// <summary>マスターのデッキと SYNC</summary>
+    public TempoSync Sync { get; }
 
     /// <summary>デッキ 1</summary>
     public DeckSlotViewModel Deck1 => Decks[0];
@@ -303,13 +308,15 @@ public sealed class MainViewModel : ObservableObject
     private void OnLoadToDeckRequested(object? sender, LoadToDeckEventArgs e) =>
         _ = Decks[e.Deck - 1].LoadFileAsync(e.Track.Path, e.Track.Title, e.Track.Artist);
 
-    /// <summary>デッキの表示を読み直す（画面が 60 回/秒で呼ぶ）。</summary>
+    /// <summary>デッキの表示を読み直し、SYNC を合わせ直す（画面が 60 回/秒で呼ぶ）。</summary>
     public void RefreshDecks()
     {
         foreach (var deck in Decks)
         {
             deck.Refresh();
         }
+
+        Sync.Update();
 
         // デッキが鳴り始めた・全部止まったときだけ書き換える（録音など、ほかの理由で演奏中にした分は消さない）
         bool sounding = Decks.Any(d => d.IsPlaying || d.IsCuePreview);

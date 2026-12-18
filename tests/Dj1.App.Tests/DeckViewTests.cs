@@ -6,6 +6,7 @@ using Avalonia.Input.Raw;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using Dj1.Analysis.Models;
 using Dj1.App.Controls;
 using Dj1.App.Views;
 using Dj1.Core.Settings;
@@ -436,6 +437,91 @@ public sealed class DeckViewTests : IDisposable
         using var frame = w.CaptureRenderedFrame();
         Assert.NotNull(frame);
         Assert.Equal(2, jog.Radius);
+        w.Close();
+    });
+
+    [Fact]
+    public void マスターとSYNCとループのボタンでデッキを操作する() => Ui.Run(() =>
+    {
+        var (w, vm) = Open();
+        var d1 = vm.Deck1;
+        var d2 = vm.Deck2;
+        d1.KeyLock = false;
+        d2.KeyLock = false;
+        Load(w, d1, Wav("a.wav", 8));
+        Load(w, d2, Wav("b.wav", 8));
+        var master = InDeck<Button>(w, "Deck1", "MasterButton");
+        Assert.False(master.IsEffectivelyEnabled);       // 解析前は押せない
+        Assert.False(InDeck<Button>(w, "Deck1", "AutoLoopButton").IsEffectivelyEnabled);
+
+        var done = new AnalysisResult(AnalysisStatus.Done, 8, new BeatGrid(120, 0), null, WaveformData.Empty);
+        d1.ApplyAnalysis(done);
+        d2.ApplyAnalysis(done with { Grid = new BeatGrid(125, 0) });
+        Ui.Flush();
+        Click(master);
+        Assert.True(d1.IsMaster);
+        Assert.Contains("on", master.Classes);
+
+        var sync = InDeck<Button>(w, "Deck2", "SyncButton");
+        Click(sync);
+        Assert.True(d2.IsSyncOn);
+        Assert.Contains("on", sync.Classes);
+        Assert.Equal(-4, d2.TempoPercent, 6);
+        Assert.Equal("120.0", InDeck<TextBlock>(w, "Deck2", "BpmText").Text);
+
+        // ループ: 拍の数を半分にしてから自動ループ、全体波形の上に範囲を描く
+        Assert.Equal("4", ((Button)InDeck<Button>(w, "Deck1", "AutoLoopButton")).Content);
+        Click(InDeck<Button>(w, "Deck1", "LoopHalveButton"));
+        Assert.Equal("2", InDeck<Button>(w, "Deck1", "AutoLoopButton").Content);
+        Click(InDeck<Button>(w, "Deck1", "LoopDoubleButton"));
+        Click(InDeck<Button>(w, "Deck1", "AutoLoopButton"));
+        Pump(w, d1);
+        Assert.True(d1.IsLooping);
+        Assert.Contains("on", InDeck<Button>(w, "Deck1", "AutoLoopButton").Classes);
+        var band = InDeck<BandWaveformView>(w, "Deck1", "BandOverview");
+        Assert.Equal(0, band.LoopStart);
+        Assert.Equal(2.0 / 8, band.LoopEnd, 6);
+
+        // 手動ループ: IN を押すと光り、OUT で決まる
+        Click(InDeck<Button>(w, "Deck1", "AutoLoopButton"));
+        Pump(w, d1);
+        var loopIn = InDeck<Button>(w, "Deck1", "LoopInButton");
+        Assert.False(InDeck<Button>(w, "Deck1", "LoopOutButton").IsEffectivelyEnabled);
+        d1.Deck.Seek(1.0);
+        Pump(w, d1);
+        Click(loopIn);
+        Assert.Contains("on", loopIn.Classes);
+        d1.Deck.Seek(3.0);
+        Pump(w, d1);
+        Click(InDeck<Button>(w, "Deck1", "LoopOutButton"));
+        Pump(w, d1);
+        Assert.DoesNotContain("on", loopIn.Classes);
+        Assert.True(d1.IsLooping);
+        Assert.Equal(1.0, d1.Deck.LoopInSeconds, 6);
+        w.Close();
+    });
+
+    [Fact]
+    public void ループの範囲は0から1に収めて細ければ2ピクセルにする()
+    {
+        var size = new Size(200, 30);
+        Assert.Null(BandWaveformView.LoopRect(0, 0, size));
+        Assert.Null(BandWaveformView.LoopRect(0.5, 0.4, size));
+        Assert.Null(BandWaveformView.LoopRect(double.NaN, 0.4, size));
+        Assert.Equal(new Rect(20, 0, 40, 30), BandWaveformView.LoopRect(0.1, 0.3, size));
+        Assert.Equal(new Rect(0, 0, 200, 30), BandWaveformView.LoopRect(-1, 2, size));
+        Assert.Equal(new Rect(100, 0, 2, 30), BandWaveformView.LoopRect(0.5, 0.501, size));
+    }
+
+    [Fact]
+    public void ループの範囲を描いても落ちない() => Ui.Run(() =>
+    {
+        var band = new BandWaveformView { Width = 200, Height = 30, LoopStart = 0.2, LoopEnd = 0.4 };
+        var w = new Window { Content = band, Width = 220, Height = 60 };
+        w.Show();
+        Ui.Flush();
+        using var frame = w.CaptureRenderedFrame();
+        Assert.NotNull(frame);
         w.Close();
     });
 
