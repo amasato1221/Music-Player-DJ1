@@ -127,6 +127,7 @@ public sealed class AnalysisUiTests : IDisposable
         LibraryViewModel library = main.Library!;
         Assert.NotNull(host.Analysis);
         Assert.Equal(KeyNotation.Name, library.KeyNotation);
+        Assert.All(main.Decks, d => Assert.Same(lib.Cues, d.CueStore));   // キュー点はライブラリへ保存
 
         await RunUntil(() => library.Rows.Single().BpmText == TrackRowViewModel.FailedText);
         Assert.True(host.Analysis!.IsFailed(a.Id));

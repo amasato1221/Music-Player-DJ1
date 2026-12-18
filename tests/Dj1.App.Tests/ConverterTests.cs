@@ -61,6 +61,27 @@ public class ConverterTests
     [Fact]
     public void 色からは戻せない() =>
         Assert.Throws<NotSupportedException>(() => DeckBrushConverter.Instance.ConvertBack(null, typeof(int), null, CultureInfo.InvariantCulture));
+
+    [Theory]
+    [InlineData(0, "#F25C54")]
+    [InlineData(7, "#F27CC8")]
+    public void ホットキューの色(int index, string color)
+    {
+        var brush = Assert.IsAssignableFrom<ISolidColorBrush>(CueBrushConverter.Instance.Convert(index, typeof(IBrush), null, CultureInfo.InvariantCulture));
+        Assert.Equal(Color.Parse(color), brush.Color);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(8)]
+    [InlineData("1")]
+    [InlineData(null)]
+    public void 空きと範囲外のホットキューは色なし(object? value) =>
+        Assert.Null(CueBrushConverter.Instance.Convert(value, typeof(IBrush), null, CultureInfo.InvariantCulture));
+
+    [Fact]
+    public void ホットキューの色からは戻せない() =>
+        Assert.Throws<NotSupportedException>(() => CueBrushConverter.Instance.ConvertBack(null, typeof(int), null, CultureInfo.InvariantCulture));
 }
 
 /// <summary>OS ごとの部品の置き場所（テスト仕様書 T-A31）。</summary>

@@ -7,7 +7,7 @@ using MusicSoftware.Core.Logging;
 namespace Dj1.Library;
 
 /// <summary>
-/// ライブラリ全体の入り口（曲・プレイリスト・履歴・取り込み・M3U）。画面の中身（LibraryViewModel）や P1 連携はこれを使う。
+/// ライブラリ全体の入り口（曲・プレイリスト・履歴・キュー点・取り込み・M3U）。画面の中身（LibraryViewModel）や P1 連携はこれを使う。
 /// </summary>
 public sealed class MusicLibrary
 {
@@ -25,6 +25,7 @@ public sealed class MusicLibrary
         Tracks = new TrackRepository(Store, clock);
         Playlists = new PlaylistRepository(Store);
         History = new HistoryRepository(Store, clock);
+        Cues = new CueRepository(Store);
         TagReader = tagReader ?? new TagLibTagReader(tagged);
         Scanner = new FolderScanner(Tracks, TagReader, tagged);
         PlaylistFiles = new PlaylistFiles(Tracks, Playlists, TagReader);
@@ -41,6 +42,9 @@ public sealed class MusicLibrary
 
     /// <summary>履歴</summary>
     public HistoryRepository History { get; }
+
+    /// <summary>キュー点</summary>
+    public CueRepository Cues { get; }
 
     /// <summary>タグを読む部品</summary>
     public ITagReader TagReader { get; }

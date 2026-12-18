@@ -306,7 +306,7 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand DismissNoticeCommand { get; }
     /// <summary>ライブラリの「デッキへ読み込み」（番号は 1〜4。ライブラリ側で確かめ済み）</summary>
     private void OnLoadToDeckRequested(object? sender, LoadToDeckEventArgs e) =>
-        _ = Decks[e.Deck - 1].LoadFileAsync(e.Track.Path, e.Track.Title, e.Track.Artist);
+        _ = Decks[e.Deck - 1].LoadFileAsync(e.Track.Path, e.Track.Title, e.Track.Artist, e.Track.Id);
 
     /// <summary>デッキの表示を読み直し、SYNC を合わせ直す（画面が 60 回/秒で呼ぶ）。</summary>
     public void RefreshDecks()

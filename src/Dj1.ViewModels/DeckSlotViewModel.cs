@@ -2,12 +2,15 @@ using System.Globalization;
 using Dj1.Analysis.Models;
 using Dj1.Core.Settings;
 using Dj1.Engine.Decks;
+using Dj1.Library.Models;
+using Dj1.Library.Storage;
 using MusicSoftware.Core.ViewModels;
 
 namespace Dj1.ViewModels;
 
 /// <summary>
-/// デッキ 1 台分の欄（F-11〜F-16。詳細設計書 7 章の DeckViewModel）。曲名・時間・全体波形・ジョグ・PLAY/CUE・テンポ・キー固定。
+/// デッキ 1 台分の欄（F-11〜F-21。詳細設計書 7 章の DeckViewModel）。曲名・時間・全体波形・ジョグ・PLAY/CUE・テンポ・キー固定・
+/// SYNC・ループ・ホットキュー・メモリーキュー・ビートジャンプ・移調。
 /// 再生の状態は画面が 60 回/秒で <see cref="Refresh"/> を呼んでデッキから読み直す。
 /// </summary>
 public sealed class DeckSlotViewModel : ObservableObject
@@ -35,6 +38,12 @@ public sealed class DeckSlotViewModel : ObservableObject
 
     /// <summary>値が無いときの表示（BPM・キー）</summary>
     public const string NoValueText = "—";
+
+    /// <summary>ビートジャンプの拍の数として選べる値</summary>
+    public static readonly IReadOnlyList<int> BeatJumpSizes = [1, 4, 16];
+
+    /// <summary>メモリーキューを消すときに「今の位置にある」とみなす差（秒）</summary>
+    public const double MemoryCueTolerance = 0.05;
 
     /// <summary>自動ループの拍の数の初期値</summary>
     public const double DefaultLoopBeats = 4;
@@ -73,6 +82,15 @@ public sealed class DeckSlotViewModel : ObservableObject
     private double? _pendingLoopIn;
     private double _loopStartProgress;
     private double _loopEndProgress;
+    private string? _pendingTrackId;
+    private string? _trackId;
+    private CueRepository? _cueStore;
+    private List<CuePoint> _localCues = [];
+    private IReadOnlyList<CuePoint> _cues = [];
+    private IReadOnlyList<double> _memoryCues = [];
+    private MusicalKey? _key;
+    private bool _isKeyCompatible;
+    private int _beatJumpBeats = 4;
 
     /// <summary>作成する。</summary>
     /// <param name="deck">エンジンのデッキ</param>
@@ -106,6 +124,16 @@ public sealed class DeckSlotViewModel : ObservableObject
         DoubleLoopCommand = new RelayCommand(() => ResizeLoop(2));
         LoopInCommand = new RelayCommand(SetLoopIn, () => HasTrack);
         LoopOutCommand = new RelayCommand(SetLoopOut, () => HasTrack && (_pendingLoopIn is not null || IsLooping));
+        HotCues = [.. Enumerable.Range(1, CueRepository.HotCueCount).Select(n => new HotCueViewModel(n, PressHotCue, DeleteHotCue))];
+        MemoryCueCommand = new RelayCommand(ToggleMemoryCue, () => HasTrack);
+        PreviousCueCommand = new RelayCommand(() => JumpToMemoryCue(-1), () => HasTrack);
+        NextCueCommand = new RelayCommand(() => JumpToMemoryCue(1), () => HasTrack);
+        BeatJumpBackCommand = new RelayCommand(() => BeatJump(-1), () => HasTrack && Grid is not null);
+        BeatJumpForwardCommand = new RelayCommand(() => BeatJump(1), () => HasTrack && Grid is not null);
+        CycleBeatJumpCommand = new RelayCommand(CycleBeatJump);
+        KeyUpCommand = new RelayCommand(() => KeyShift++);
+        KeyDownCommand = new RelayCommand(() => KeyShift--);
+        ResetKeyCommand = new RelayCommand(() => KeyShift = 0);
     }
 
     /// <summary>「マスターにする」が押されたときに発生する（<see cref="TempoSync"/> が受ける）。</summary>
@@ -269,7 +297,8 @@ public sealed class DeckSlotViewModel : ObservableObject
     {
         bool done = result is { Status: AnalysisStatus.Done };
         Bpm = done ? result!.Bpm : null;
-        KeyText = done ? result!.Key?.Format(KeyNotation) ?? NoValueText : NoValueText;
+        _key = done ? result!.Key : null;
+        UpdateKeyText();
         Grid = done ? result!.Grid : null;
         BandWaveform = done ? result!.Waveform : null;
         RaiseDeckCommands();
@@ -318,6 +347,84 @@ public sealed class DeckSlotViewModel : ObservableObject
             }
         }
     }
+
+    /// <summary>曲のキー（解析が無ければ null。移調する前）</summary>
+    public MusicalKey? Key => _key;
+
+    /// <summary>移調した後のキー（曲のキーが無ければ null）</summary>
+    public MusicalKey? ShiftedKey => _key is null ? null : new MusicalKey(_key.Tonic + KeyShift, _key.IsMinor);
+
+    /// <summary>移調（±12 半音）。キーの表示も変える</summary>
+    public int KeyShift
+    {
+        get => _deck.KeyShift;
+        set
+        {
+            int before = _deck.KeyShift;
+            _deck.KeyShift = value;
+            if (_deck.KeyShift != before)
+            {
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(KeyShiftText));
+                OnPropertyChanged(nameof(ShiftedKey));
+                UpdateKeyText();
+            }
+        }
+    }
+
+    /// <summary>移調の表示（例「±0」「+2」「-1」）</summary>
+    public string KeyShiftText => KeyShift == 0 ? "±0" : KeyShift.ToString("+0;-0", CultureInfo.InvariantCulture);
+
+    /// <summary>マスターのキーと相性が良いか（<see cref="TempoSync"/> が決める。マスター自身・キーが無いときは偽）</summary>
+    public bool IsKeyCompatible
+    {
+        get => _isKeyCompatible;
+        internal set => SetProperty(ref _isKeyCompatible, value);
+    }
+
+    /// <summary>キュー点の保存先（ライブラリ。無ければキュー点は曲を載せている間だけ持つ）</summary>
+    public CueRepository? CueStore
+    {
+        get => _cueStore;
+        set
+        {
+            if (_cueStore is not null)
+            {
+                _cueStore.Changed -= OnCuesChanged;
+            }
+
+            _cueStore = value;
+            if (value is not null)
+            {
+                // 元に戻す・別のデッキからの書き換えも映す
+                value.Changed += OnCuesChanged;
+            }
+
+            LoadCues();
+        }
+    }
+
+    /// <summary>載っている曲のライブラリの ID（ライブラリから読み込んでいなければ null）</summary>
+    public string? TrackId => _trackId;
+
+    /// <summary>ホットキュー（A〜H）</summary>
+    public IReadOnlyList<HotCueViewModel> HotCues { get; }
+
+    /// <summary>メモリーキューの位置（秒、早い順）</summary>
+    public IReadOnlyList<double> MemoryCues
+    {
+        get => _memoryCues;
+        private set => SetProperty(ref _memoryCues, value);
+    }
+
+    /// <summary>全体波形に描くキュー点（位置は 0〜1）</summary>
+    public IReadOnlyList<CueMark> CueMarks { get; private set; } = [];
+
+    /// <summary>ビートジャンプの拍の数（1・4・16）</summary>
+    public int BeatJumpBeats => _beatJumpBeats;
+
+    /// <summary>ビートジャンプの拍の数の表示</summary>
+    public string BeatJumpText => _beatJumpBeats.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>マスターのデッキか（<see cref="TempoSync"/> が決める）</summary>
     public bool IsMaster
@@ -428,6 +535,33 @@ public sealed class DeckSlotViewModel : ObservableObject
     /// <summary>SYNC の入・切</summary>
     public RelayCommand ToggleSyncCommand { get; }
 
+    /// <summary>メモリーキュー（今の位置に無ければ置き、あれば消す）</summary>
+    public RelayCommand MemoryCueCommand { get; }
+
+    /// <summary>前のメモリーキューへ移る</summary>
+    public RelayCommand PreviousCueCommand { get; }
+
+    /// <summary>次のメモリーキューへ移る</summary>
+    public RelayCommand NextCueCommand { get; }
+
+    /// <summary>ビートジャンプで戻る（解析済みの曲だけ）</summary>
+    public RelayCommand BeatJumpBackCommand { get; }
+
+    /// <summary>ビートジャンプで進む（解析済みの曲だけ）</summary>
+    public RelayCommand BeatJumpForwardCommand { get; }
+
+    /// <summary>ビートジャンプの拍の数を 1 → 4 → 16 と替える</summary>
+    public RelayCommand CycleBeatJumpCommand { get; }
+
+    /// <summary>半音上げる</summary>
+    public RelayCommand KeyUpCommand { get; }
+
+    /// <summary>半音下げる</summary>
+    public RelayCommand KeyDownCommand { get; }
+
+    /// <summary>移調を 0 に戻す</summary>
+    public RelayCommand ResetKeyCommand { get; }
+
     /// <summary>マスターにする（曲と拍の線があるときだけ）</summary>
     public RelayCommand SetMasterCommand { get; }
 
@@ -496,9 +630,11 @@ public sealed class DeckSlotViewModel : ObservableObject
     /// <param name="path">ファイル</param>
     /// <param name="title">曲名</param>
     /// <param name="artist">アーティスト</param>
-    public async Task LoadFileAsync(string path, string? title = null, string? artist = null)
+    /// <param name="trackId">ライブラリの曲の ID（キュー点を保存する。ライブラリの曲でなければ null）</param>
+    public async Task LoadFileAsync(string path, string? title = null, string? artist = null, string? trackId = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
+        _pendingTrackId = trackId;
         _pendingTitle = string.IsNullOrEmpty(title) ? Path.GetFileNameWithoutExtension(path) : title;
         _pendingArtist = artist ?? string.Empty;
         _pendingPath = path;
@@ -535,6 +671,9 @@ public sealed class DeckSlotViewModel : ObservableObject
             _currentTitle = _pendingTitle ?? string.Empty;
             _currentArtist = _pendingArtist ?? string.Empty;
             TrackPath = track is null ? null : _pendingPath;
+            _trackId = track is null ? null : _pendingTrackId;
+            _localCues = [];
+            LoadCues();
             TrackDuration = track?.DurationSeconds ?? 0;
             TrackChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -655,13 +794,146 @@ public sealed class DeckSlotViewModel : ObservableObject
     /// <summary>拍の線があれば一番近い拍の位置に揃える。</summary>
     private double Snap(double seconds) => _grid is null ? seconds : Math.Max(0, _grid.NearestBeatTime(seconds));
 
+    /// <summary>キーの表示を、移調した後のキーと表記で作り直す。</summary>
+    private void UpdateKeyText() =>
+        KeyText = ShiftedKey is MusicalKey k ? k.Format(KeyNotation) + (KeyShift == 0 ? string.Empty : $"（{KeyShiftText}）") : NoValueText;
+
+    /// <summary>キュー点を読み直す（ライブラリの曲ならライブラリから、そうでなければ手元の分）。</summary>
+    private void LoadCues()
+    {
+        _cues = _cueStore is not null && _trackId is not null ? _cueStore.Cues(_trackId) : [.. _localCues];
+        foreach (var hot in HotCues)
+        {
+            hot.Position = _cues.FirstOrDefault(c => c.Kind == CueKind.Hot && c.Slot == hot.Slot)?.PositionSeconds;
+        }
+
+        MemoryCues = [.. _cues.Where(c => c.Kind == CueKind.Memory).Select(c => c.PositionSeconds).Order()];
+        double duration = _deck.DurationSeconds;
+        CueMarks = duration > 0
+            ? [.. _cues.Select(c => new CueMark(c.PositionSeconds / duration, c.Kind == CueKind.Hot ? c.Color : -1))]
+            : [];
+        OnPropertyChanged(nameof(CueMarks));
+    }
+
+    /// <summary>ライブラリのキュー点が変わった（載っている曲の分だけ読み直す）。</summary>
+    private void OnCuesChanged(object? sender, string trackId)
+    {
+        if (trackId == _trackId)
+        {
+            LoadCues();
+        }
+    }
+
+    /// <summary>ライブラリの曲ならライブラリへ、そうでなければ手元へ書く。</summary>
+    private void EditCues(Action<CueRepository, string> stored, Action<List<CuePoint>> local)
+    {
+        if (_cueStore is not null && _trackId is not null)
+        {
+            stored(_cueStore, _trackId);
+        }
+        else
+        {
+            local(_localCues);
+        }
+
+        LoadCues();
+    }
+
+    private void PressHotCue(HotCueViewModel hot)
+    {
+        if (_deck.Track is null)
+        {
+            return;
+        }
+
+        if (hot.Position is double at)
+        {
+            // 置いてあればその位置から再生（止まっていれば鳴らし始める）
+            _deck.Seek(at);
+            if (_deck.State != DeckState.Playing)
+            {
+                _deck.PlayPause();
+            }
+
+            return;
+        }
+
+        double now = _deck.PositionSeconds;
+        EditCues(
+            (store, id) => store.SetHotCue(id, hot.Slot, now),
+            list => list.Add(new CuePoint { Kind = CueKind.Hot, Slot = hot.Slot, Color = hot.Color, PositionSeconds = now }));
+    }
+
+    private void DeleteHotCue(HotCueViewModel hot)
+    {
+        // 消せるのは置いてあるときだけ（CanExecute で確かめ済み）
+        var cue = _cues.First(c => c.Kind == CueKind.Hot && c.Slot == hot.Slot);
+        EditCues((store, _) => store.Delete(cue.Id), list => list.Remove(cue));
+    }
+
+    private void ToggleMemoryCue()
+    {
+        double now = _deck.PositionSeconds;
+        var near = _cues.FirstOrDefault(c => c.Kind == CueKind.Memory && Math.Abs(c.PositionSeconds - now) <= MemoryCueTolerance);
+        if (near is not null)
+        {
+            EditCues((store, _) => store.Delete(near.Id), list => list.Remove(near));
+        }
+        else
+        {
+            EditCues(
+                (store, id) => store.AddMemoryCue(id, now),
+                list => list.Add(new CuePoint { Kind = CueKind.Memory, PositionSeconds = now }));
+        }
+    }
+
+    /// <summary>前（-1）・次（+1）のメモリーキューへ移る（無ければ何もしない。再生・停止はそのまま）。</summary>
+    private void JumpToMemoryCue(int direction)
+    {
+        double now = _deck.PositionSeconds;
+        double? target = direction < 0
+            ? _memoryCues.Where(p => p < now - MemoryCueTolerance).Select(p => (double?)p).LastOrDefault()
+            : _memoryCues.Where(p => p > now + MemoryCueTolerance).Select(p => (double?)p).FirstOrDefault();
+        if (target is double t)
+        {
+            _deck.Seek(t);
+        }
+    }
+
+    private void BeatJump(int direction)
+    {
+        // 実行できるのは曲と拍の線があるときだけ（CanExecute で確かめ済み）
+        double delta = direction * _beatJumpBeats * _grid!.BeatSeconds;
+        if (_deck.IsLooping)
+        {
+            // ループ中はループごと動かす（移動先がループの中に入るので、ループは続く）
+            _deck.SetLoop(_deck.LoopInSeconds + delta, _deck.LoopOutSeconds + delta);
+        }
+
+        _deck.Seek(Math.Max(0, _deck.PositionSeconds + delta));
+    }
+
+    private void CycleBeatJump()
+    {
+        int next = (BeatJumpSizes.ToList().IndexOf(_beatJumpBeats) + 1) % BeatJumpSizes.Count;
+        _beatJumpBeats = BeatJumpSizes[next];
+        OnPropertyChanged(nameof(BeatJumpBeats));
+        OnPropertyChanged(nameof(BeatJumpText));
+    }
+
     private void RaiseDeckCommands()
     {
         SetMasterCommand.RaiseCanExecuteChanged();
         AutoLoopCommand.RaiseCanExecuteChanged();
         LoopInCommand.RaiseCanExecuteChanged();
         LoopOutCommand.RaiseCanExecuteChanged();
+        MemoryCueCommand.RaiseCanExecuteChanged();
+        PreviousCueCommand.RaiseCanExecuteChanged();
+        NextCueCommand.RaiseCanExecuteChanged();
+        BeatJumpBackCommand.RaiseCanExecuteChanged();
+        BeatJumpForwardCommand.RaiseCanExecuteChanged();
     }
+
 
     private void Jog(double pixels)
     {

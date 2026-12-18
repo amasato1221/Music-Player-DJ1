@@ -89,6 +89,12 @@ public sealed class AppHost : IDisposable
         {
             Main.Library = new LibraryViewModel(_options.Library, () => _settings.Library.Folders, _options.LibraryDialogs, _options.Post, _options.Time);
             Main.Library.KeyNotation = _settings.Display.KeyNotation;
+            foreach (var deck in Main.Decks)
+            {
+                // キュー点はライブラリの cues.json に保存する
+                deck.CueStore = _options.Library.Cues;
+            }
+
             StartAnalysis(Main.Library);
             StartLibraryScan();
         }

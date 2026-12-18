@@ -49,6 +49,7 @@ public sealed class DeckPlayer : ISampleProvider
     private double _syncBendPercent;
     private volatile int _tempoRange = 10;
     private volatile bool _keyLock = true;
+    private volatile int _keyShift;
     private volatile bool _loading;
 
     // 音声スレッドが書き、画面のスレッドが読む
@@ -166,6 +167,19 @@ public sealed class DeckPlayer : ISampleProvider
     /// <summary>ループの終わり（秒。ループ中でなければ意味を持たない）</summary>
     public double LoopOutSeconds => Volatile.Read(ref _loopOutFrames) / TrackAudio.SampleRate;
 
+    /// <summary>移調できる幅（±半音）</summary>
+    public const int MaxKeyShift = 12;
+
+    /// <summary>
+    /// 移調（半音、±<see cref="MaxKeyShift"/>。F-21）。0 でなければ時間伸縮を通して音程だけ変える
+    /// （キー固定オフなら速さで変わる音程にさらに足す）。
+    /// </summary>
+    public int KeyShift
+    {
+        get => _keyShift;
+        set => _keyShift = Math.Clamp(value, -MaxKeyShift, MaxKeyShift);
+    }
+
     /// <summary>キー固定（オンならテンポを変えても音程を保つ）</summary>
     public bool KeyLock
     {
@@ -262,7 +276,8 @@ public sealed class DeckPlayer : ISampleProvider
         }
 
         int frames = buffer.Length / Ch;
-        int written = _keyLock ? ReadStretched(track, buffer, frames) : ReadVarispeed(track, buffer, frames);
+        bool stretch = _keyLock || _keyShift != 0;
+        int written = stretch ? ReadStretched(track, buffer, frames) : ReadVarispeed(track, buffer, frames);
         buffer[(written * Ch)..].Clear();
         ApplyRamp(buffer, written);
         if (written < frames)
@@ -570,6 +585,9 @@ public sealed class DeckPlayer : ISampleProvider
         }
 
         _stretch.Tempo = rate;
+
+        // キー固定オフで移調しているときは、速さで変わる分の音程も足す（読む間隔を変えたときと同じ音程）
+        _stretch.PitchSemiTones = _keyShift + (_keyLock ? 0 : 12 * Math.Log2(rate));
         int done = 0;
         while (done < frames)
         {
