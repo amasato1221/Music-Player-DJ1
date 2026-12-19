@@ -75,6 +75,9 @@ public sealed class TrackRowViewModel
     /// <summary>曲ファイルが見つからない（灰色で表示する）</summary>
     public bool IsMissing => Track.Missing;
 
+    /// <summary>パートの状態（「あり」「作成中 40%」「予約」、無ければ空。v0.7）</summary>
+    public string StemText { get; init; } = string.Empty;
+
     /// <summary>ジャケット画像の場所（なければ null）</summary>
     public string? ArtworkPath { get; }
 

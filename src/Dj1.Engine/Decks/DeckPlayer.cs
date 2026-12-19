@@ -73,6 +73,10 @@ public sealed class DeckPlayer : ISampleProvider
     // キー固定オンで、渡す位置がループの頭へ戻ったことがあるか（聞こえている位置の折り返しに使う）
     private bool _feedWrapped;
 
+    // パートごとの音量（F-22）。目標は画面のスレッドが書き、今の値は音声スレッドが 1 フレームごとに目標へ近づける（プツッという音を防ぐ）
+    private readonly float[] _stemTarget = [1f, 1f, 1f, 1f];
+    private readonly float[] _stemNow = [1f, 1f, 1f, 1f];
+
     /// <summary>作成する。</summary>
     /// <param name="number">デッキ番号（1〜4）</param>
     /// <param name="decoder">曲の読み込み</param>
@@ -198,6 +202,17 @@ public sealed class DeckPlayer : ISampleProvider
     public Task<LoadOutcome> LoadAsync(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
+        return StartLoad(token => _decoder.Decode(path, token));
+    }
+
+    private static void CheckPart(int part)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(part);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(part, StemAudio.PartCount);
+    }
+
+    private Task<LoadOutcome> StartLoad(Func<CancellationToken, TrackAudio> decode)
+    {
         if (IsSounding(_state))
         {
             return Task.FromResult(new LoadOutcome(LoadStatus.Busy));
@@ -211,7 +226,39 @@ public sealed class DeckPlayer : ISampleProvider
             _loading = true;
         }
 
-        return Task.Run(() => LoadCore(path, cts));
+        return Task.Run(() => LoadCore(decode, cts));
+    }
+
+    /// <summary>
+    /// パートのファイルを読み込んで、パートで鳴らす曲として載せる（F-22）。決まりは <see cref="LoadAsync"/> と同じ。
+    /// </summary>
+    /// <param name="parts">パートごとのファイル（ボーカル・ドラム・ベース・その他の 4 個。無いパートは null か空）</param>
+    public Task<LoadOutcome> LoadStemsAsync(IReadOnlyList<IReadOnlyList<string>?> parts)
+    {
+        ArgumentNullException.ThrowIfNull(parts);
+        return StartLoad(token => _decoder.DecodeStems(parts, token));
+    }
+
+    /// <summary>載っている曲をパートで鳴らしているか</summary>
+    public bool HasStems => _track?.HasStems ?? false;
+
+    /// <summary>パートの音量（0〜1）。</summary>
+    /// <param name="part">パートの番号（0=ボーカル、1=ドラム、2=ベース、3=その他）</param>
+    public float GetStemLevel(int part)
+    {
+        CheckPart(part);
+        return Volatile.Read(ref _stemTarget[part]);
+    }
+
+    /// <summary>
+    /// パートの音量を決める（0〜1 に収める。0 でミュート）。音は 5ms かけて変わる。次の曲にも引き継ぐ。
+    /// </summary>
+    /// <param name="part">パートの番号（0=ボーカル、1=ドラム、2=ベース、3=その他）</param>
+    /// <param name="level">音量</param>
+    public void SetStemLevel(int part, float level)
+    {
+        CheckPart(part);
+        Volatile.Write(ref _stemTarget[part], float.IsNaN(level) ? 1f : Math.Clamp(level, 0f, 1f));
     }
 
     /// <summary>曲を下ろす（再生中は何もしない）。</summary>
@@ -306,11 +353,11 @@ public sealed class DeckPlayer : ISampleProvider
         return (((((c3 * t) + c2) * t) + c1) * t) + x0;
     }
 
-    private LoadOutcome LoadCore(string path, CancellationTokenSource cts)
+    private LoadOutcome LoadCore(Func<CancellationToken, TrackAudio> decode, CancellationTokenSource cts)
     {
         try
         {
-            var audio = _decoder.Decode(path, cts.Token);
+            var audio = decode(cts.Token);
             lock (_loadLock)
             {
                 if (cts.IsCancellationRequested)
@@ -348,6 +395,12 @@ public sealed class DeckPlayer : ISampleProvider
         {
             case CommandKind.Load:
                 _track = command.Track;
+                for (int p = 0; p < StemAudio.PartCount; p++)
+                {
+                    // 載せた曲は今の音量から鳴らす（前の曲の途中の値から近づけない）
+                    _stemNow[p] = Volatile.Read(ref _stemTarget[p]);
+                }
+
                 _looping = false;
                 _state = DeckState.Paused;
                 SetCue(0);
@@ -508,6 +561,11 @@ public sealed class DeckPlayer : ISampleProvider
                 break;
             }
 
+            if (track.HasStems)
+            {
+                AdvanceStemGains();
+            }
+
             float seam = SeamWeight(looping, pos, loopIn);
             for (int c = 0; c < Ch; c++)
             {
@@ -536,18 +594,28 @@ public sealed class DeckPlayer : ISampleProvider
         return r < 0 ? r + length : r;
     }
 
-    /// <summary>位置 pos（フレーム、小数あり）の音を補間で読む。曲の外は端の値。</summary>
-    private static float SampleAt(TrackAudio track, double pos, int c)
+    /// <summary>位置 pos（フレーム、小数あり）の音を補間で読む。曲の外は端の値。パートで鳴らす曲は今のパートの音量で足す。</summary>
+    private float SampleAt(TrackAudio track, double pos, int c)
     {
         int last = track.FrameCount - 1;
-        var s = track.Samples;
         pos = Math.Min(pos, last);
         int i = (int)pos;
         float t = (float)(pos - i);
         int im1 = Math.Max(i - 1, 0);
         int i1 = Math.Min(i + 1, last);
         int i2 = Math.Min(i + 2, last);
-        return Hermite(s[(im1 * Ch) + c], s[(i * Ch) + c], s[(i1 * Ch) + c], s[(i2 * Ch) + c], t);
+        return Hermite(track.Sample(im1, c, _stemNow), track.Sample(i, c, _stemNow), track.Sample(i1, c, _stemNow), track.Sample(i2, c, _stemNow), t);
+    }
+
+    /// <summary>パートの今の音量を、目標へ 1 フレーム分（<see cref="RampFrames"/> で 0 から 1 まで動く速さ）近づける。</summary>
+    private void AdvanceStemGains()
+    {
+        const float step = 1f / RampFrames;
+        for (int p = 0; p < StemAudio.PartCount; p++)
+        {
+            float target = Volatile.Read(ref _stemTarget[p]);
+            _stemNow[p] += Math.Clamp(target - _stemNow[p], -step, step);
+        }
     }
 
     /// <summary>
@@ -656,7 +724,22 @@ public sealed class DeckPlayer : ISampleProvider
             return 0;
         }
 
-        Array.Copy(track.Samples, start * Ch, _feed, 0, count * Ch);
+        if (track.HasStems)
+        {
+            for (int f = 0; f < count; f++)
+            {
+                AdvanceStemGains();
+                for (int c = 0; c < Ch; c++)
+                {
+                    _feed[(f * Ch) + c] = track.Sample(start + f, c, _stemNow);
+                }
+            }
+        }
+        else
+        {
+            Array.Copy(track.Samples, start * Ch, _feed, 0, count * Ch);
+        }
+
         if (_loopSeam)
         {
             int length = loopEnd - (int)loopIn;
@@ -671,7 +754,7 @@ public sealed class DeckPlayer : ISampleProvider
                 int other = start + f + length;
                 for (int c = 0; c < Ch; c++)
                 {
-                    float tail = other < track.FrameCount ? track.Samples[(other * Ch) + c] : 0f;
+                    float tail = other < track.FrameCount ? track.Sample(other, c, _stemNow) : 0f;
                     _feed[(f * Ch) + c] = (_feed[(f * Ch) + c] * seam) + (tail * (1f - seam));
                 }
             }

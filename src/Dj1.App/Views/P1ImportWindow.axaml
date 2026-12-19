@@ -1,0 +1,96 @@
+<!--
+  P1 から取り込み（W-03、画面遷移図 5 章）。左で種類（プレイリスト・書き出した曲のフォルダ・パート分離の結果）を選び、右で取り込む。
+-->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:p1="using:Dj1.ViewModels.P1"
+        xmlns:link="using:Dj1.P1Link.Import"
+        xmlns:lib="using:Dj1.Library.Models"
+        x:Class="Dj1.App.Views.P1ImportWindow"
+        x:DataType="p1:P1ImportViewModel"
+        Title="P1 から取り込み"
+        Width="760" Height="520" MinWidth="640" MinHeight="420"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="16" RowSpacing="10">
+    <TextBlock x:Name="P1StatusText" Text="{Binding P1StatusText}" TextWrapping="Wrap" />
+    <Grid Grid.Row="1" ColumnDefinitions="220,*" ColumnSpacing="16">
+      <StackPanel Spacing="10">
+        <RadioButton x:Name="PlaylistKind" GroupName="kind" Background="Transparent" IsChecked="{Binding IsPlaylistKind}">
+          <StackPanel>
+            <TextBlock Text="プレイリスト" FontWeight="Bold" />
+            <TextBlock Text="P1 のプレイヤーで保存した .m3u8 を DJ1 のプレイリストにします" Classes="dim" TextWrapping="Wrap" />
+          </StackPanel>
+        </RadioButton>
+        <RadioButton x:Name="FolderKind" GroupName="kind" Background="Transparent" IsChecked="{Binding IsFolderKind}">
+          <StackPanel>
+            <TextBlock Text="書き出した曲のフォルダ" FontWeight="Bold" />
+            <TextBlock Text="P1 で書き出した曲のフォルダを「P1 から」に登録します" Classes="dim" TextWrapping="Wrap" />
+          </StackPanel>
+        </RadioButton>
+        <RadioButton x:Name="StemsKind" GroupName="kind" Background="Transparent" IsChecked="{Binding IsStemsKind}">
+          <StackPanel>
+            <TextBlock Text="パート分離の結果" FontWeight="Bold" />
+            <TextBlock Text="ボーカル・ドラム・ベース・その他の WAV を元の曲のパートとして使います" Classes="dim" TextWrapping="Wrap" />
+          </StackPanel>
+        </RadioButton>
+      </StackPanel>
+
+      <!-- プレイリスト -->
+      <StackPanel Grid.Column="1" Spacing="10" IsVisible="{Binding IsPlaylistKind}">
+        <TextBlock Text="P1 のプレイリスト（.m3u8 / .m3u）を選ぶと、曲をライブラリに加えて「P1 から」のプレイリストを作ります。見つからない曲は数だけ知らせます。" TextWrapping="Wrap" />
+        <Button x:Name="ImportPlaylistButton" Content="プレイリストを選んで取り込む…" Command="{Binding ImportPlaylistCommand}" />
+      </StackPanel>
+
+      <!-- 書き出した曲のフォルダ -->
+      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="8" IsVisible="{Binding IsFolderKind}">
+        <TextBlock Text="登録したフォルダは起動時と再読み込みで調べ、新しい曲は「P1 から」になります。" TextWrapping="Wrap" />
+        <ListBox Grid.Row="1" x:Name="FolderList" ItemsSource="{Binding ExportFolders}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Button Grid.Column="1" Content="外す" AutomationProperties.Name="このフォルダを外す"
+                        Command="{Binding $parent[Window].((p1:P1ImportViewModel)DataContext).RemoveFolderCommand}" CommandParameter="{Binding}" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <Button Grid.Row="2" x:Name="AddFolderButton" Content="フォルダを加える…" Command="{Binding AddFolderCommand}" />
+      </Grid>
+
+      <!-- パート分離の結果 -->
+      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="8" IsVisible="{Binding IsStemsKind}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button x:Name="ReloadStemsButton" Content="読み直す" Command="{Binding ReloadStemsCommand}" />
+          <Button x:Name="PickStemFolderButton" Content="フォルダを選ぶ…" Command="{Binding PickStemFolderCommand}" />
+        </StackPanel>
+        <ListBox Grid.Row="1" x:Name="CandidateList" ItemsSource="{Binding Candidates}" SelectedItem="{Binding SelectedCandidate}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="link:P1StemCandidate">
+              <StackPanel>
+                <TextBlock Text="{Binding SongName}" FontWeight="Bold" />
+                <TextBlock Text="{Binding Folder}" Classes="dim" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Grid.Row="2" x:Name="CandidatePartsText" Text="{Binding CandidatePartsText, StringFormat='パート: {0}'}" />
+        <TextBlock Grid.Row="3" x:Name="CandidateSourceText" Text="{Binding CandidateSourceText}" TextWrapping="Wrap" />
+        <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+          <TextBlock Text="結び付ける曲" VerticalAlignment="Center" />
+          <ComboBox Grid.Column="1" x:Name="TrackChoice" ItemsSource="{Binding Tracks}" SelectedItem="{Binding SelectedTrack}"
+                    HorizontalAlignment="Stretch" AutomationProperties.Name="結び付ける曲">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="lib:LibraryTrack">
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Button Grid.Column="2" x:Name="ImportStemsButton" Content="取り込む" Command="{Binding ImportStemsCommand}" />
+        </Grid>
+      </Grid>
+    </Grid>
+    <TextBlock Grid.Row="2" x:Name="ResultText" Text="{Binding ResultText}" TextWrapping="Wrap" />
+    <Button Grid.Row="3" x:Name="CloseButton" Content="閉じる" HorizontalAlignment="Right" IsCancel="True" />
+  </Grid>
+</Window>

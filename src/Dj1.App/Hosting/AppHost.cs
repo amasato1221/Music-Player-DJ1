@@ -11,6 +11,11 @@ using Dj1.Engine.Mixing;
 using Dj1.Engine.Output;
 using Dj1.ViewModels;
 using Dj1.ViewModels.Analysis;
+using Dj1.ViewModels.P1;
+using Dj1.P1Link.Import;
+using Dj1.P1Link.Locating;
+using Dj1.P1Link.Stems;
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Update;
@@ -70,6 +75,15 @@ public sealed class AppHost : IDisposable
     /// <summary>ライブラリと解析のつなぎ（ライブラリか解析の部品がなければ null）</summary>
     public LibraryAnalysisLink? Analysis { get; private set; }
 
+    /// <summary>ライブラリとパートの準備のつなぎ（P1 連携の部品がなければ null。v0.7）</summary>
+    public LibraryStemLink? Stems { get; private set; }
+
+    /// <summary>パートを作る部品（P1 連携の部品がなければ null）</summary>
+    public IStemSeparator? StemSeparator { get; private set; }
+
+    /// <summary>P1 の場所（起動時に調べたもの。P1 連携の部品がなければ null）</summary>
+    public P1Environment? P1 { get; private set; }
+
     /// <summary>前回の異常終了の報告を裏で送っている処理（送っていなければ null。テストで終わるのを待つ）</summary>
     public Task? AbnormalExitReport { get; private set; }
 
@@ -97,6 +111,7 @@ public sealed class AppHost : IDisposable
             }
 
             StartAnalysis(Main.Library);
+            StartP1Link(Main.Library);
             StartLibraryScan();
         }
 
@@ -181,6 +196,7 @@ public sealed class AppHost : IDisposable
             if (vm.LibraryFolders is not null)
             {
                 LibrarySettings library = vm.LibraryFolders.BuildResult();
+                library.P1Folders = _settings.Library.P1Folders;   // 設定画面では P1 の書き出し先を扱わないので引き継ぐ
                 foldersChanged = !library.Folders.SequenceEqual(_settings.Library.Folders, StringComparer.OrdinalIgnoreCase);
                 _settings.Library = library;
             }
@@ -263,6 +279,8 @@ public sealed class AppHost : IDisposable
 
         Analysis?.Dispose();
         _options.Library?.DeleteUnusedArtwork();
+        Stems?.Dispose();
+        (StemSeparator as IDisposable)?.Dispose();
         Output.Dispose();
         _logger.Info("終了しました");
     }
@@ -295,6 +313,106 @@ public sealed class AppHost : IDisposable
             }
         };
         Analysis.Start();
+    }
+
+    /// <summary>
+    /// P1 連携（v0.7）を組み立てる。デッキがパートで鳴らせるようにし、右クリックの「パートを作る」と「P1 から取り込み」をつなぐ。
+    /// </summary>
+    private void StartP1Link(LibraryViewModel library)
+    {
+        MusicLibrary lib = _options.Library!;
+        foreach (var deck in Main!.Decks)
+        {
+            // パートがある曲はパートで鳴らす（F-22）
+            deck.StemStore = lib.Stems;
+        }
+
+        library.P1Folders = () => _settings.Library.P1Folders;
+        if (_options.P1Paths is null || _options.CreateStemSeparator is null || _options.StemsFolder is null || _options.ModelFolder is null)
+        {
+            return;
+        }
+
+        var locator = new P1Locator(_options.P1Paths);
+        P1 = locator.Locate();
+        string modelFolder = locator.ChooseModelFolder(P1, _options.ModelFolder);
+        StemSeparator = _options.CreateStemSeparator(modelFolder);
+        Stems = new LibraryStemLink(lib, new StemPreparer(lib, StemSeparator, _options.StemsFolder, _logger), library, _options.Post);
+        Stems.ModelRequired += async (_, _) => await OpenStemModelAsync();
+        Stems.SetPlaying(Main.IsPerforming);
+        Main.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.IsPerforming))
+            {
+                Stems.SetPlaying(Main.IsPerforming);
+            }
+        };
+        library.ImportFromP1Requested += async (_, _) => await OpenP1ImportAsync();
+        Stems.Start();
+    }
+
+    /// <summary>
+    /// 「P1 から取り込み」の窓（W-03）を出す。P1 の場所は開くたびに調べ直す（P1 の設定が変わっていることがある）。
+    /// </summary>
+    public async Task OpenP1ImportAsync()
+    {
+        // P1 を調べてあるのはライブラリがあるときだけ（StartP1Link）
+        if (P1 is null || _options.P1ImportDialogs is null)
+        {
+            return;
+        }
+
+        LibraryViewModel library = Main!.Library!;
+
+        P1 = new P1Locator(_options.P1Paths!).Locate();
+        var catalog = new StemResultCatalog(new StemSeparationDependencies
+        {
+            OpenDecoder = _options.OpenForAnalysis ?? (_ => throw new NotSupportedException("読み込みの部品がありません")),
+            ModelFolder = P1.ModelFolder,
+            DefaultSaveFolder = P1.StemSaveFolder,
+        });
+        var importer = new P1StemImporter(_options.Library!, catalog, ReadDuration);
+        var vm = new P1ImportViewModel(
+            P1, _options.Library!, importer, _settings.Library, () => _settingsService.Save(_settings), library.RescanAsync, _options.P1ImportDialogs);
+        await _options.Dialogs.ShowP1ImportAsync(vm);
+    }
+
+    /// <summary>パート分離の準備の窓（W-06）を出し、AI モデルを取得できたら順番待ちを続ける。</summary>
+    public async Task<bool> OpenStemModelAsync()
+    {
+        // パートを作る部品とつなぎは StartP1Link で一緒に作る
+        if (Stems is null)
+        {
+            return false;
+        }
+
+        bool installed = await _options.Dialogs.ShowStemModelAsync(new StemModelViewModel(StemSeparator!, _options.Post));
+        if (installed)
+        {
+            Stems.ModelReady();
+        }
+
+        return installed;
+    }
+
+    /// <summary>音声ファイルの長さ（秒）を読む（パートの取り込みの長さの確認）。読めなければ null。</summary>
+    internal double? ReadDuration(string path)
+    {
+        if (_options.OpenForAnalysis is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var decoder = _options.OpenForAnalysis(path);
+            return decoder.TotalTime.TotalSeconds;
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"音声ファイルの長さを読めませんでした: {path}", ex);
+            return null;
+        }
     }
 
     /// <summary>デッキのキーの表記を設定に合わせる。</summary>

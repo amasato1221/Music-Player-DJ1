@@ -1,0 +1,24 @@
+<!--
+  パート分離の準備（W-06）。AI モデルを初回だけ取得し、進み具合を出す。取得できたら閉じる。
+-->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:p1="using:Dj1.ViewModels.P1"
+        x:Class="Dj1.App.Views.StemModelWindow"
+        x:DataType="p1:StemModelViewModel"
+        Title="パート分離の準備"
+        Width="560" Height="360" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="*,Auto,Auto,Auto,Auto" Margin="16" RowSpacing="10">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+      <TextBlock x:Name="MessageText" Text="{Binding Message}" TextWrapping="Wrap" />
+    </ScrollViewer>
+    <ProgressBar Grid.Row="1" x:Name="DownloadProgress" Minimum="0" Maximum="1" Value="{Binding Progress}" IsVisible="{Binding IsDownloading}" />
+    <TextBlock Grid.Row="2" x:Name="ProgressText" Text="{Binding ProgressText}" />
+    <TextBlock Grid.Row="3" x:Name="ErrorText" Text="{Binding ErrorText}" Classes="warning" TextWrapping="Wrap" />
+    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="DownloadButton" Content="取得する" IsDefault="True" Command="{Binding DownloadCommand}" />
+      <Button x:Name="CancelButton" Content="やめる" IsCancel="True" Command="{Binding CancelCommand}" />
+    </StackPanel>
+  </Grid>
+</Window>

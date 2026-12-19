@@ -21,16 +21,45 @@ public sealed class TrackAudio
 
     private const int ChunkFrames = 48000;
 
-    private TrackAudio(float[] samples)
+    /// <summary>パートの音量がすべて 1（パートの無い曲で <see cref="Sample"/> に渡す値）</summary>
+    internal static readonly float[] UnityGains = [1f, 1f, 1f, 1f];
+
+    private TrackAudio(float[] samples, StemAudio? stems)
     {
         Samples = samples;
+        Stems = stems;
     }
 
-    /// <summary>音（左右交互）</summary>
+    /// <summary>音（左右交互）。パートで鳴らす曲（<see cref="HasStems"/>）は空</summary>
     public float[] Samples { get; }
 
+    /// <summary>パート（パートで鳴らす曲だけ。F-22）</summary>
+    public StemAudio? Stems { get; }
+
+    /// <summary>パートで鳴らす曲か</summary>
+    public bool HasStems => Stems is not null;
+
     /// <summary>フレーム数（左右 1 組で 1 フレーム）</summary>
-    public int FrameCount => Samples.Length / Channels;
+    public int FrameCount => Stems?.FrameCount ?? (Samples.Length / Channels);
+
+    /// <summary>
+    /// パートで鳴らす曲を作る（元の曲の音は持たない。メモリを節約するため）。
+    /// </summary>
+    /// <param name="stems">パート</param>
+    public static TrackAudio FromStems(StemAudio stems)
+    {
+        ArgumentNullException.ThrowIfNull(stems);
+        return new TrackAudio([], stems);
+    }
+
+    /// <summary>
+    /// 1 フレーム・1 チャンネルの音。パートで鳴らす曲はパートごとの音量を掛けて足す（パートの無い曲では音量は使わない）。
+    /// </summary>
+    /// <param name="frame">フレーム（0 以上 FrameCount 未満）</param>
+    /// <param name="channel">チャンネル（0=左、1=右）</param>
+    /// <param name="gains">パートごとの音量（<see cref="StemAudio.PartCount"/> 個）</param>
+    public float Sample(int frame, int channel, ReadOnlySpan<float> gains) =>
+        Stems is { } stems ? stems.Sample(frame, channel, gains) : Samples[(frame * Channels) + channel];
 
     /// <summary>長さ（秒）</summary>
     public double DurationSeconds => (double)FrameCount / SampleRate;
@@ -47,7 +76,7 @@ public sealed class TrackAudio
             throw new ArgumentException("左右の数がそろっていません。", nameof(interleavedStereo));
         }
 
-        return new TrackAudio(interleavedStereo);
+        return new TrackAudio(interleavedStereo, null);
     }
 
     /// <summary>
@@ -103,11 +132,11 @@ public sealed class TrackAudio
             offset += count;
         }
 
-        return new TrackAudio(samples);
+        return new TrackAudio(samples, null);
     }
 
     /// <summary>
-    /// 全体波形用に、曲を等分した区間ごとの音の大きさ（左右の絶対値の最大、0〜1）を求める。
+    /// 全体波形用に、曲を等分した区間ごとの音の大きさ（左右の絶対値の最大、0〜1）を求める。パートで鳴らす曲はすべてのパートを足した音で求める。
     /// </summary>
     /// <param name="bins">区間の数（1 以上）</param>
     public float[] BuildOverview(int bins)
@@ -120,9 +149,12 @@ public sealed class TrackAudio
             int start = (int)((long)frames * b / bins);
             int end = (int)((long)frames * (b + 1) / bins);
             float peak = 0f;
-            for (int i = start * Channels; i < end * Channels; i++)
+            for (int f = start; f < end; f++)
             {
-                peak = Math.Max(peak, Math.Abs(Samples[i]));
+                for (int c = 0; c < Channels; c++)
+                {
+                    peak = Math.Max(peak, Math.Abs(Sample(f, c, UnityGains)));
+                }
             }
 
             peaks[b] = Math.Min(peak, 1f);

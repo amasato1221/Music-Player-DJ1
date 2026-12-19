@@ -10,7 +10,7 @@ namespace Dj1.App.Dialogs;
 /// ライブラリの小さな窓の本物（Avalonia のファイル選択・名前の入力・確認）。
 /// </summary>
 [ExcludeFromCodeCoverage(Justification = "OS のファイル選択の窓を使う。名前の入力・確認の窓は画面のテストで確かめる")]
-public sealed class LibraryDialogs : ILibraryDialogs
+public sealed class LibraryDialogs : ILibraryDialogs, Dj1.ViewModels.P1.IP1ImportDialogs
 {
     private static readonly FilePickerFileType PlaylistType = new("プレイリスト（M3U8・M3U）") { Patterns = ["*.m3u8", "*.m3u"] };
     private static readonly FilePickerFileType M3u8Type = new("プレイリスト（M3U8）") { Patterns = ["*.m3u8"] };
@@ -55,6 +55,20 @@ public sealed class LibraryDialogs : ILibraryDialogs
         IReadOnlyList<IStorageFolder> folders = await _owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             Title = "ライブラリのフォルダを選ぶ",
+            AllowMultiple = false,
+        });
+        return folders.Count == 0 ? null : folders[0].TryGetLocalPath();
+    }
+
+    /// <inheritdoc />
+    public Task<string?> PickPlaylistAsync() => PickPlaylistToOpenAsync();
+
+    /// <inheritdoc />
+    public async Task<string?> PickFolderAsync(string title)
+    {
+        IReadOnlyList<IStorageFolder> folders = await _owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = title,
             AllowMultiple = false,
         });
         return folders.Count == 0 ? null : folders[0].TryGetLocalPath();

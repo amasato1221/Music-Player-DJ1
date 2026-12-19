@@ -86,6 +86,7 @@ public sealed class DeckSlotViewModel : ObservableObject
     private string? _pendingTrackId;
     private string? _trackId;
     private CueRepository? _cueStore;
+    private bool _hasStems;
     private List<CuePoint> _localCues = [];
     private IReadOnlyList<CuePoint> _cues = [];
     private IReadOnlyList<double> _memoryCues = [];
@@ -135,6 +136,23 @@ public sealed class DeckSlotViewModel : ObservableObject
         KeyUpCommand = new RelayCommand(() => KeyShift++);
         KeyDownCommand = new RelayCommand(() => KeyShift--);
         ResetKeyCommand = new RelayCommand(() => KeyShift = 0);
+        StemParts = [.. Enumerable.Range(0, StemAudio.PartCount).Select(i => new StemPartViewModel(i, _deck.SetStemLevel))];
+    }
+
+    /// <summary>パートのファイルが見つからないときの知らせ</summary>
+    public const string StemFilesMissingText = "パートのファイルが見つからないため、元の曲で鳴らします";
+
+    /// <summary>パートの組（ライブラリの stems.json。パートがある曲はパートで鳴らす。F-22）</summary>
+    public StemRepository? StemStore { get; set; }
+
+    /// <summary>パート欄（ボーカル・ドラム・ベース・その他）</summary>
+    public IReadOnlyList<StemPartViewModel> StemParts { get; }
+
+    /// <summary>載っている曲をパートで鳴らしているか（パート欄を出す）</summary>
+    public bool HasStems
+    {
+        get => _hasStems;
+        private set => SetProperty(ref _hasStems, value);
     }
 
     /// <summary>「マスターにする」が押されたときに発生する（<see cref="TempoSync"/> が受ける）。</summary>
@@ -645,9 +663,37 @@ public sealed class DeckSlotViewModel : ObservableObject
         _pendingTitle = string.IsNullOrEmpty(title) ? Path.GetFileNameWithoutExtension(path) : title;
         _pendingArtist = artist ?? string.Empty;
         _pendingPath = path;
-        var loading = _deck.LoadAsync(path);
+        StemSet? stems = trackId is not null ? StemStore?.Get(trackId) : null;
+        string? note = null;
+        Task<LoadOutcome> loading;
+        if (stems is not null && stems.AllFiles.All(File.Exists))
+        {
+            loading = _deck.LoadStemsAsync(StemFiles(stems));
+        }
+        else
+        {
+            note = stems is not null ? StemFilesMissingText : null;
+            loading = _deck.LoadAsync(path);
+        }
+
+        foreach (StemPartViewModel part in StemParts)
+        {
+            part.Reset();
+        }
+
         Refresh();
         var outcome = await loading;
+        if (stems is not null && note is null && outcome.Status == LoadStatus.Failed)
+        {
+            // パートを読めなければ元の曲で鳴らす
+            note = $"パートを読めないため、元の曲で鳴らします（{outcome.Error}）";
+            outcome = await _deck.LoadAsync(path);
+        }
+
+        if (note is not null && outcome.Status == LoadStatus.Loaded)
+        {
+            ShowError(note);
+        }
         switch (outcome.Status)
         {
             case LoadStatus.Busy:
@@ -662,6 +708,23 @@ public sealed class DeckSlotViewModel : ObservableObject
         }
 
         Refresh();
+    }
+
+    /// <summary>パートの組を、デッキに渡すパートごとのファイル（ボーカル・ドラム・ベース・その他の 4 個）にする。</summary>
+    /// <param name="stems">パートの組</param>
+    internal static IReadOnlyList<IReadOnlyList<string>?> StemFiles(StemSet stems)
+    {
+        var parts = new IReadOnlyList<string>?[StemAudio.PartCount];
+        foreach (StemPart part in stems.Parts)
+        {
+            int index = StemPartKinds.IndexOf(part.Kind);
+            if (index >= 0)
+            {
+                parts[index] = part.Files;
+            }
+        }
+
+        return parts;
     }
 
     /// <summary>デッキの状態を読み直して表示を変える（画面が 60 回/秒で呼ぶ）。</summary>
@@ -682,6 +745,12 @@ public sealed class DeckSlotViewModel : ObservableObject
             _localCues = [];
             LoadCues();
             TrackDuration = track?.DurationSeconds ?? 0;
+            HasStems = track?.HasStems ?? false;
+            foreach (StemPartViewModel part in StemParts)
+            {
+                part.IsAvailable = track?.Stems?.HasPart(part.Index) ?? false;
+            }
+
             TrackChanged?.Invoke(this, EventArgs.Empty);
         }
 

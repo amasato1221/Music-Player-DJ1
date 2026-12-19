@@ -8,6 +8,8 @@
     <ProjectReference Include="..\Dj1.Engine\Dj1.Engine.csproj" />
     <ProjectReference Include="..\Dj1.Library\Dj1.Library.csproj" />
     <ProjectReference Include="..\Dj1.Analysis\Dj1.Analysis.csproj" />
+    <!-- P1 連携（取り込み・パートの準備。v0.7） -->
+    <ProjectReference Include="..\Dj1.P1Link\Dj1.P1Link.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Dj1.ViewModels.Tests" />
