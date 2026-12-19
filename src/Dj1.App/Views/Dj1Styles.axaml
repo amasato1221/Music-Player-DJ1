@@ -94,6 +94,14 @@
     <Setter Property="Background" Value="{x:Static t:ThemeBrushes.Accent}" />
     <Setter Property="Foreground" Value="#0B1A26" />
   </Style>
+  <!-- ホットキュー（置いてあればその色で塗る） -->
+  <Style Selector="Button.hotcue.set">
+    <Setter Property="Foreground" Value="#0B1A26" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style Selector="TextBlock.deckvalue.compatible">
+    <Setter Property="Foreground" Value="#6BD46B" />
+  </Style>
   <!-- FX の帯（v0.6） -->
   <Style Selector="ComboBox.fx">
     <Setter Property="Width" Value="104" />

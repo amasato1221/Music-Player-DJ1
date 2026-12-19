@@ -93,6 +93,7 @@ public sealed class DeckLibraryLinkTests : IDisposable
         Assert.True(main.Deck2.HasTrack);
         Assert.Equal("夜明け", main.Deck2.TrackTitle);
         Assert.Equal("誰か", main.Deck2.Artist);
+        Assert.Equal(a.Id, main.Deck2.TrackId);   // キュー点はこの ID で保存する
     }
 
     [Fact]

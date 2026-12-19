@@ -8,6 +8,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using Dj1.Analysis.Models;
 using Dj1.App.Controls;
+using Dj1.App.Converters;
 using Dj1.App.Views;
 using Dj1.Core.Settings;
 using Dj1.Engine.Decks;
@@ -220,6 +221,13 @@ public sealed class DeckViewTests : IDisposable
             Pump(w, vm.Deck4);
         }
 
+        // 読み込みの続き（画面のスレッドへ戻る分）も終わらせる
+        for (int i = 0; i < 20; i++)
+        {
+            Thread.Sleep(2);
+            Ui.Flush();
+        }
+
         Assert.Equal("落とした曲", vm.Deck4.TrackTitle);
         Assert.Equal(DeckSlotViewModel.NoTrackText, vm.Deck1.TrackTitle);
         w.Close();
@@ -248,6 +256,13 @@ public sealed class DeckViewTests : IDisposable
         Ui.Flush();
         Assert.False(vm.Deck1.IsLoading);
         Assert.Null(MainWindow.DeckAt(null));
+        Assert.Null(MainWindow.DeckAt(w));
+        Assert.Null(MainWindow.DeckAt("文字"));
+        var pad = InDeck<ItemsControl>(w, "Deck2", "HotCuePads").GetVisualDescendants().OfType<Button>().First();
+        Assert.IsType<HotCueViewModel>(pad.DataContext);
+        Assert.Same(vm.Deck2, MainWindow.DeckAt(pad));   // ホットキューの上に落としてもそのデッキ
+        Assert.Null(MainWindow.LoadDropped(w, ["/music/a.wav"]));   // デッキの外
+        Assert.Null(MainWindow.LoadDropped(pad, []));               // ファイルなし
         Assert.Equal(DragDropEffects.None, MainWindow.DropEffectsFor(w, data));
         Assert.Equal(DragDropEffects.Copy, MainWindow.DropEffectsFor(InDeck<Border>(w, "Deck1", "DeckPanel"), data));
         w.Close();
@@ -517,6 +532,128 @@ public sealed class DeckViewTests : IDisposable
     public void ループの範囲を描いても落ちない() => Ui.Run(() =>
     {
         var band = new BandWaveformView { Width = 200, Height = 30, LoopStart = 0.2, LoopEnd = 0.4 };
+        var w = new Window { Content = band, Width = 220, Height = 60 };
+        w.Show();
+        Ui.Flush();
+        using var frame = w.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        w.Close();
+    });
+
+    [Fact]
+    public void ホットキューとメモリーキューとビートジャンプと移調のボタン() => Ui.Run(() =>
+    {
+        var (w, vm) = Open();
+        var d1 = vm.Deck1;
+        d1.KeyLock = false;
+        Load(w, d1, Wav("a.wav", 8));
+        d1.ApplyAnalysis(new AnalysisResult(AnalysisStatus.Done, 8, new BeatGrid(120, 0), new MusicalKey(9, true), WaveformData.Empty));
+        d1.Deck.Seek(2);
+        Pump(w, d1);
+
+        // ホットキュー C を置くと色が付き、全体波形に印が出る
+        var pads = InDeck<ItemsControl>(w, "Deck1", "HotCuePads").GetVisualDescendants().OfType<Button>().Where(b => b.Name == "HotCueButton").ToList();
+        Assert.Equal(8, pads.Count);
+        Assert.Equal("C", pads[2].Content);
+        Click(pads[2]);
+        Ui.Flush();
+        Assert.True(d1.HotCues[2].IsSet);
+        Assert.Contains("set", pads[2].Classes);
+        Assert.Same(CueBrushConverter.CueBrushes[2], pads[2].Background);
+        Assert.Single(InDeck<BandWaveformView>(w, "Deck1", "BandOverview").CueMarks!);
+
+        // 右クリックのメニューで消す
+        var menu = pads[2].ContextMenu!;
+        menu.Open(pads[2]);
+        Ui.Flush();
+        var delete = menu.Items.OfType<MenuItem>().Single(m => m.Name == "DeleteHotCueItem");
+        Assert.True(delete.IsEffectivelyEnabled);
+        delete.Command!.Execute(null);
+        menu.Close();
+        Ui.Flush();
+        Assert.False(d1.HotCues[2].IsSet);
+        Assert.DoesNotContain("set", pads[2].Classes);
+
+        // メモリーキュー・ビートジャンプ
+        Click(InDeck<Button>(w, "Deck1", "MemoryCueButton"));
+        Assert.Single(d1.MemoryCues);
+        Click(InDeck<Button>(w, "Deck1", "BeatJumpSizeButton"));
+        Assert.Equal("16", InDeck<Button>(w, "Deck1", "BeatJumpSizeButton").Content);
+        Click(InDeck<Button>(w, "Deck1", "BeatJumpSizeButton"));
+        Click(InDeck<Button>(w, "Deck1", "BeatJumpForwardButton"));
+        Pump(w, d1);
+        Assert.Equal(2.5, d1.Deck.PositionSeconds, 2);
+        Click(InDeck<Button>(w, "Deck1", "PrevCueButton"));
+        Pump(w, d1);
+        Assert.Equal(2, d1.Deck.PositionSeconds, 2);
+        Click(InDeck<Button>(w, "Deck1", "BeatJumpBackButton"));
+        Pump(w, d1);
+        Assert.Equal(1.5, d1.Deck.PositionSeconds, 2);
+        Click(InDeck<Button>(w, "Deck1", "NextCueButton"));
+        Pump(w, d1);
+        Assert.Equal(2, d1.Deck.PositionSeconds, 2);
+
+        // 移調
+        Click(InDeck<Button>(w, "Deck1", "KeyUpButton"));
+        Assert.Equal("+1", InDeck<Button>(w, "Deck1", "KeyResetButton").Content);
+        Assert.Equal("A#m（+1）", InDeck<TextBlock>(w, "Deck1", "KeyText").Text);
+        Click(InDeck<Button>(w, "Deck1", "KeyDownButton"));
+        Click(InDeck<Button>(w, "Deck1", "KeyDownButton"));
+        Assert.Equal(-1, d1.KeyShift);
+        Click(InDeck<Button>(w, "Deck1", "KeyResetButton"));
+        Assert.Equal(0, d1.KeyShift);
+        w.Close();
+    });
+
+    [Fact]
+    public void マスターとキーの相性が良いデッキはキーの文字が緑() => Ui.Run(() =>
+    {
+        var (w, vm) = Open();
+        Load(w, vm.Deck1, Wav("a.wav", 4));
+        Load(w, vm.Deck2, Wav("b.wav", 4));
+        var done = new AnalysisResult(AnalysisStatus.Done, 4, new BeatGrid(120, 0), new MusicalKey(0, false), WaveformData.Empty);
+        vm.Deck1.ApplyAnalysis(done);
+        vm.Deck2.ApplyAnalysis(done with { Key = new MusicalKey(7, false) });
+        vm.Sync.SetMaster(vm.Deck1);
+        Pump(w, vm.Deck2);
+        Assert.Contains("compatible", InDeck<TextBlock>(w, "Deck2", "KeyText").Classes);
+        Assert.DoesNotContain("compatible", InDeck<TextBlock>(w, "Deck1", "KeyText").Classes);
+        w.Close();
+    });
+
+    [Fact]
+    public void ライブラリ大の配置ではデッキは曲名と全体波形だけ() => Ui.Run(() =>
+    {
+        var (w, vm) = Open(1280, 720);
+        vm.Layout = ScreenLayout.Library;
+        Ui.Flush();
+        Assert.False(InDeck<Grid>(w, "Deck1", "PadRow").IsVisible);
+        Assert.False(InDeck<Grid>(w, "Deck1", "DeckBody").IsVisible);
+        vm.Layout = ScreenLayout.Standard;
+        Ui.Flush();
+        Assert.True(InDeck<Grid>(w, "Deck1", "PadRow").IsVisible);
+        Assert.True(InDeck<Grid>(w, "Deck1", "DeckBody").IsVisible);
+        w.Close();
+    });
+
+    [Theory]
+    [InlineData(0.5, 96.5, 103.5)]
+    [InlineData(-1, -3.5, 3.5)]
+    [InlineData(2, 196.5, 203.5)]
+    public void キュー点の印は位置を0から1に収めた三角(double progress, double left, double right)
+    {
+        var (l, r, tip) = BandWaveformView.CueTriangle(progress, 200);
+        Assert.Equal(left, l.X, 6);
+        Assert.Equal(right, r.X, 6);
+        Assert.Equal((left + right) / 2, tip.X, 6);
+        Assert.Equal(0, l.Y);
+        Assert.Equal(BandWaveformView.CueMarkWidth, tip.Y);
+    }
+
+    [Fact]
+    public void キュー点の印を描いても落ちない() => Ui.Run(() =>
+    {
+        var band = new BandWaveformView { Width = 200, Height = 30, CueMarks = [new CueMark(0.2, 0), new CueMark(0.6, -1)] };
         var w = new Window { Content = band, Width = 220, Height = 60 };
         w.Show();
         Ui.Flush();

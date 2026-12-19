@@ -10,6 +10,7 @@ namespace Dj1.ViewModels;
 /// <item>マスター: 指定がなければ（または曲・拍の線が無くなったら）、再生中で拍の線のある一番番号の小さいデッキにする。</item>
 /// <item>SYNC 中のデッキ: テンポをマスターの BPM に合わせ（半分・倍の BPM でも合う）、両方再生中なら拍の位置のずれを 0.5 秒かけて寄せる。</item>
 /// <item>エフェクトの拍の長さは、マスターの BPM（なければ 120）を使う。</item>
+/// <item>キーの相性: マスターのキー（移調した後）と相性が良いデッキに印を付ける（F-21）。</item>
 /// </list>
 /// </summary>
 public sealed class TempoSync
@@ -67,6 +68,8 @@ public sealed class TempoSync
         _mixer.Bpm = masterBpm;
         foreach (var deck in _decks)
         {
+            deck.IsKeyCompatible = master is not null && !ReferenceEquals(deck, master)
+                && deck.ShiftedKey is { } key && master.ShiftedKey is { } masterKey && BeatMath.KeysCompatible(key, masterKey);
             if (master is null || ReferenceEquals(deck, master) || !deck.IsSyncOn || deck.Grid is null)
             {
                 deck.Deck.SyncBendPercent = 0;

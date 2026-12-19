@@ -35,6 +35,9 @@ public sealed class LibraryStore
     /// <summary>履歴のファイル名</summary>
     public const string HistoryFile = "history.json";
 
+    /// <summary>キュー点のファイル名</summary>
+    public const string CuesFile = "cues.json";
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

@@ -72,4 +72,27 @@ public class BeatMathTests
     [InlineData(1, "1")]
     [InlineData(32, "32")]
     public void 拍の数の表示(double beats, string expected) => Assert.Equal(expected, BeatMath.FormatBeats(beats));
+
+    [Theory]
+    [InlineData(0, false, 9, true, true)]     // 同じ番号（平行調、8長と8短）
+    [InlineData(0, false, 7, false, true)]    // 同じ長調で番号が +1（8長と9長）
+    [InlineData(4, false, 11, false, true)]   // 12 と 1 は隣（12長と1長）
+    [InlineData(0, false, 4, true, false)]    // 番号は隣でも長調と短調（8長と9短）
+    [InlineData(0, false, 2, false, false)]   // 同じ長調で番号が 2 離れる（8長と10長）
+    [InlineData(0, false, 11, true, false)]   // 2 離れて長調と短調（8長と10短）
+    public void キーの相性は同じ番号か同じ調で隣の番号(int tonicA, bool minorA, int tonicB, bool minorB, bool expected)
+    {
+        var a = new MusicalKey(tonicA, minorA);
+        var b = new MusicalKey(tonicB, minorB);
+        Assert.Equal(expected, BeatMath.KeysCompatible(a, b));
+        Assert.Equal(expected, BeatMath.KeysCompatible(b, a));
+    }
+
+    [Fact]
+    public void キーがnullなら例外()
+    {
+        var c = new MusicalKey(0, false);
+        Assert.Throws<ArgumentNullException>(() => BeatMath.KeysCompatible(null!, c));
+        Assert.Throws<ArgumentNullException>(() => BeatMath.KeysCompatible(c, null!));
+    }
 }

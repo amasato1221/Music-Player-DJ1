@@ -102,6 +102,19 @@ public static class BeatMath
         return Math.Max(0, grid.FirstBeatSeconds + (n * step));
     }
 
+    /// <summary>
+    /// キーの相性が良いか（F-21）。五度圏の番号が同じ（同じキー・平行調）か、同じ長調・短調どうしで番号が ±1（12 と 1 は隣）。
+    /// </summary>
+    /// <param name="a">キー</param>
+    /// <param name="b">キー</param>
+    public static bool KeysCompatible(MusicalKey a, MusicalKey b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        int diff = Math.Abs(a.CircleNumber - b.CircleNumber);
+        return diff == 0 || (a.IsMinor == b.IsMinor && diff is 1 or 11);
+    }
+
     /// <summary>ループの拍の数の表示（1/4・1/2・1・2…）。</summary>
     /// <param name="beats">拍の数</param>
     public static string FormatBeats(double beats) => beats switch

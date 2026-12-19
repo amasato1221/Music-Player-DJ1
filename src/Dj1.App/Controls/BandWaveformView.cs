@@ -3,6 +3,8 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Dj1.Analysis.Models;
+using Dj1.App.Converters;
+using Dj1.ViewModels;
 using MusicSoftware.Core.Theme;
 using MusicSoftware.Shared.Avalonia.Theme;
 
@@ -40,6 +42,13 @@ public sealed class BandWaveformView : Control
     public static readonly StyledProperty<double> LoopEndProperty =
         AvaloniaProperty.Register<BandWaveformView, double>(nameof(LoopEnd));
 
+    /// <summary>キュー点の印（ホットキューはその色、メモリーキューは白）</summary>
+    public static readonly StyledProperty<IReadOnlyList<CueMark>?> CueMarksProperty =
+        AvaloniaProperty.Register<BandWaveformView, IReadOnlyList<CueMark>?>(nameof(CueMarks));
+
+    /// <summary>キュー点の印の三角の幅（ピクセル）</summary>
+    public const double CueMarkWidth = 7;
+
     /// <summary>1 本の線に入れる拍の数（小節＝4 拍）</summary>
     public const int BeatsPerBar = 4;
 
@@ -67,7 +76,7 @@ public sealed class BandWaveformView : Control
 
     static BandWaveformView()
     {
-        AffectsRender<BandWaveformView>(WaveformProperty, GridProperty, DurationProperty, ProgressProperty, LoopStartProperty, LoopEndProperty);
+        AffectsRender<BandWaveformView>(WaveformProperty, GridProperty, DurationProperty, ProgressProperty, LoopStartProperty, LoopEndProperty, CueMarksProperty);
     }
 
     /// <summary>解析の波形</summary>
@@ -96,6 +105,25 @@ public sealed class BandWaveformView : Control
     {
         get => GetValue(ProgressProperty);
         set => SetValue(ProgressProperty, value);
+    }
+
+    /// <summary>キュー点の印</summary>
+    public IReadOnlyList<CueMark>? CueMarks
+    {
+        get => GetValue(CueMarksProperty);
+        set => SetValue(CueMarksProperty, value);
+    }
+
+    /// <summary>
+    /// キュー点の印の三角（上の辺から下向き）。位置は 0〜1 に収める。
+    /// </summary>
+    /// <param name="progress">位置（0〜1）</param>
+    /// <param name="width">描く幅</param>
+    public static (Point Left, Point Right, Point Tip) CueTriangle(double progress, double width)
+    {
+        double x = Math.Clamp(progress, 0, 1) * width;
+        double half = CueMarkWidth / 2;
+        return (new Point(x - half, 0), new Point(x + half, 0), new Point(x, CueMarkWidth));
     }
 
     /// <summary>ループの始め（0〜1）</summary>
@@ -221,6 +249,13 @@ public sealed class BandWaveformView : Control
         if (LoopRect(LoopStart, LoopEnd, area.Size) is Rect loop)
         {
             context.DrawRectangle(LoopBrush, LoopPen, loop);
+        }
+
+        foreach (var mark in CueMarks ?? [])
+        {
+            var (left, right, tip) = CueTriangle(mark.Progress, area.Width);
+            var geometry = new PolylineGeometry([left, right, tip], true);
+            context.DrawGeometry(CueBrushConverter.For(mark.Color) ?? Brushes.White, null, geometry);
         }
     }
 
