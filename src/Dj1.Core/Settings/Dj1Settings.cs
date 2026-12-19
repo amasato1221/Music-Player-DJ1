@@ -96,6 +96,9 @@ public sealed class LibrarySettings
 {
     /// <summary>ライブラリのフォルダ（起動時と再読み込みで調べる。F-41）</summary>
     public List<string> Folders { get; set; } = [];
+
+    /// <summary>P1 の書き出し先として登録したフォルダ（「P1 から」の曲になる。L-02、v0.7）</summary>
+    public List<string> P1Folders { get; set; } = [];
 }
 
 /// <summary>DJ1 の設定一式。</summary>

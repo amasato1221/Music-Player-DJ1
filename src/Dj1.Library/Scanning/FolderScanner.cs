@@ -54,9 +54,38 @@ public sealed class FolderScanner
     /// </summary>
     /// <param name="folders">登録フォルダ</param>
     /// <param name="cancellationToken">止める合図</param>
-    public ScanResult Scan(IEnumerable<string> folders, CancellationToken cancellationToken = default)
+    public ScanResult Scan(IEnumerable<string> folders, CancellationToken cancellationToken = default) =>
+        Scan(folders, [], cancellationToken);
+
+    /// <summary>
+    /// 調べる（P1 の書き出し先フォルダ L-02 も含める）。P1 のフォルダで新しく入れた曲は入り口を「P1 から」にする。
+    /// 同じフォルダが両方にあれば P1 のフォルダとして扱う。保存は最後に 1 回だけ行う。
+    /// </summary>
+    /// <param name="folders">登録フォルダ</param>
+    /// <param name="p1Folders">P1 の書き出し先として登録したフォルダ</param>
+    /// <param name="cancellationToken">止める合図</param>
+    public ScanResult Scan(IEnumerable<string> folders, IEnumerable<string> p1Folders, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(folders);
+        ArgumentNullException.ThrowIfNull(p1Folders);
+        var targets = new List<(string Folder, string Source)>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string folder in p1Folders)
+        {
+            if (seen.Add(folder))
+            {
+                targets.Add((folder, TrackSources.P1));
+            }
+        }
+
+        foreach (string folder in folders)
+        {
+            if (seen.Add(folder))
+            {
+                targets.Add((folder, TrackSources.Local));
+            }
+        }
+
         int added = 0, relocated = 0, restored = 0;
         var missingFolders = new List<string>();
         bool cancelled = false;
@@ -81,7 +110,7 @@ public sealed class FolderScanner
             }
 
             // 2. 登録フォルダの曲を取り込む
-            foreach (string folder in folders.Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach ((string folder, string source) in targets)
             {
                 if (!Directory.Exists(folder))
                 {
@@ -112,7 +141,7 @@ public sealed class FolderScanner
                     }
                     else
                     {
-                        _tracks.Add(file, tags, TrackSources.Local);
+                        _tracks.Add(file, tags, source);
                         added++;
                     }
                 }

@@ -26,6 +26,7 @@ public sealed class MusicLibrary
         Playlists = new PlaylistRepository(Store);
         History = new HistoryRepository(Store, clock);
         Cues = new CueRepository(Store);
+        Stems = new StemRepository(Store);
         TagReader = tagReader ?? new TagLibTagReader(tagged);
         Scanner = new FolderScanner(Tracks, TagReader, tagged);
         PlaylistFiles = new PlaylistFiles(Tracks, Playlists, TagReader);
@@ -46,6 +47,9 @@ public sealed class MusicLibrary
     /// <summary>キュー点</summary>
     public CueRepository Cues { get; }
 
+    /// <summary>パートの組（v0.7）</summary>
+    public StemRepository Stems { get; }
+
     /// <summary>タグを読む部品</summary>
     public ITagReader TagReader { get; }
 
@@ -55,7 +59,7 @@ public sealed class MusicLibrary
     /// <summary>M3U の読み込み・書き出し</summary>
     public PlaylistFiles PlaylistFiles { get; }
 
-    /// <summary>曲をライブラリから外し、すべてのプレイリストからも外す（曲ファイルは消さない）。</summary>
+    /// <summary>曲をライブラリから外し、すべてのプレイリストとパートの組からも外す（曲ファイル・パートのファイルは消さない）。</summary>
     /// <param name="trackId">曲の ID</param>
     public bool RemoveTrack(string trackId)
     {
@@ -65,6 +69,7 @@ public sealed class MusicLibrary
         }
 
         Playlists.RemoveTrackEverywhere(trackId);
+        Stems.Remove(trackId);
         return true;
     }
 }
