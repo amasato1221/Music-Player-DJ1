@@ -141,35 +141,135 @@ public sealed class TrackRepository
     /// <param name="rating">評価</param>
     public bool SetRating(string id, int rating) => Modify(id, t => t.Rating = Math.Clamp(rating, 0, 5));
 
-    /// <summary>解析の結果（BPM・キー）を入れる。解析の部品（Dj1.Analysis）が呼ぶ。</summary>
+    /// <summary>
+    /// 解析の結果（BPM・キー）を入れる。解析の部品（Dj1.Analysis）が呼ぶ。
+    /// 手直しした項目（BPM と拍の位置・キー）は上書きしない（F-47）。
+    /// </summary>
     /// <param name="id">曲の ID</param>
     /// <param name="bpm">BPM（不明なら null）</param>
     /// <param name="key">キー（不明なら null）</param>
     public bool SetAnalysis(string id, double? bpm, string? key) => Modify(id, t =>
     {
-        t.Bpm = bpm;
-        t.Key = string.IsNullOrWhiteSpace(key) ? null : key;
+        if (!t.BeatGridEdited)
+        {
+            t.Bpm = bpm;
+        }
+
+        if (!t.KeyEdited)
+        {
+            t.Key = string.IsNullOrWhiteSpace(key) ? null : key;
+        }
     });
 
-    /// <summary>曲をライブラリから外す（曲ファイルは消さない。ジャケット画像は消す）。</summary>
+    /// <summary>手直しできる項目を読む（なければ null）。</summary>
+    /// <param name="id">曲の ID</param>
+    public TrackInfo? GetInfo(string id)
+    {
+        lock (_lock)
+        {
+            LibraryTrack? track = _tracks.Find(t => t.Id == id);
+            return track is null ? null : TrackInfo.From(track);
+        }
+    }
+
+    /// <summary>
+    /// 手直しできる項目をまとめて書き換える（曲の情報の画面・元に戻す。F-47）。
+    /// - 曲名が空ならファイル名（拡張子なし）にする。文字は前後の空白を除く
+    /// - 評価は 0〜5 に収める
+    /// - BPM と拍の位置を手直ししたときは、BPM は 30〜300（小数 2 桁に丸める）、最初の拍は 0 以上（null なら 0）でなければならない
+    /// - 手直ししていないときは、最初の拍の位置は持たない（解析側の値を使う）
+    /// </summary>
+    /// <param name="id">曲の ID</param>
+    /// <param name="info">新しい値</param>
+    /// <returns>書き換えた。曲がなければ false</returns>
+    /// <exception cref="ArgumentOutOfRangeException">手直しした BPM・最初の拍が範囲の外</exception>
+    public bool SetInfo(string id, TrackInfo info)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        double? bpm = info.Bpm;
+        double? firstBeat = null;
+        if (info.BeatGridEdited)
+        {
+            if (bpm is not double b || !TrackInfo.IsValidBpm(b))
+            {
+                throw new ArgumentOutOfRangeException(nameof(info), bpm, $"BPM は {TrackInfo.MinBpm}〜{TrackInfo.MaxBpm} にしてください。");
+            }
+
+            double first = info.FirstBeatSec ?? 0;
+            if (!(first >= 0) || double.IsInfinity(first))
+            {
+                throw new ArgumentOutOfRangeException(nameof(info), info.FirstBeatSec, "最初の拍の位置は 0 以上にしてください。");
+            }
+
+            bpm = Math.Round(b, 2, MidpointRounding.AwayFromZero);
+            firstBeat = first;
+        }
+
+        return Modify(id, t =>
+        {
+            t.Title = string.IsNullOrWhiteSpace(info.Title) ? Path.GetFileNameWithoutExtension(t.Path) : info.Title.Trim();
+            t.Artist = info.Artist?.Trim() ?? string.Empty;
+            t.Album = info.Album?.Trim() ?? string.Empty;
+            t.Genre = info.Genre?.Trim() ?? string.Empty;
+            t.Rating = Math.Clamp(info.Rating, 0, 5);
+            t.Bpm = bpm;
+            t.FirstBeatSec = firstBeat;
+            t.BeatGridEdited = info.BeatGridEdited;
+            t.Key = string.IsNullOrWhiteSpace(info.Key) ? null : info.Key.Trim();
+            t.KeyEdited = info.KeyEdited;
+        });
+    }
+
+    /// <summary>
+    /// 曲をライブラリから外す（曲ファイルは消さない）。
+    /// ジャケット画像は元に戻せるようにすぐには消さず、<see cref="MusicLibrary.DeleteUnusedArtwork"/>（起動時・終了時）で消す。
+    /// </summary>
     /// <param name="id">曲の ID</param>
     public bool Remove(string id)
     {
-        LibraryTrack? track;
         lock (_lock)
         {
-            track = _tracks.Find(t => t.Id == id);
-            if (track is null)
+            if (_tracks.RemoveAll(t => t.Id == id) == 0)
+            {
+                return false;
+            }
+        }
+
+        Commit();
+        return true;
+    }
+
+    /// <summary>
+    /// 外した曲を元に戻す（元に戻す F-07 用）。同じ ID か同じ場所の曲が既にあれば何もしない。
+    /// </summary>
+    /// <param name="track">外した曲（<see cref="Remove"/> の前に写しておいたもの）</param>
+    /// <param name="index">戻す位置（範囲外なら最後）</param>
+    /// <returns>戻した</returns>
+    public bool Restore(LibraryTrack track, int index)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        lock (_lock)
+        {
+            if (_tracks.Exists(t => t.Id == track.Id || string.Equals(t.Path, track.Path, StringComparison.OrdinalIgnoreCase)))
             {
                 return false;
             }
 
-            _tracks.Remove(track);
+            _tracks.Insert(index >= 0 && index <= _tracks.Count ? index : _tracks.Count, track);
         }
 
-        _store.DeleteArtwork(track.ArtworkFile);
         Commit();
         return true;
+    }
+
+    /// <summary>曲の並びの中の位置（なければ -1）。</summary>
+    /// <param name="id">曲の ID</param>
+    public int IndexOf(string id)
+    {
+        lock (_lock)
+        {
+            return _tracks.FindIndex(t => t.Id == id);
+        }
     }
 
     /// <summary>

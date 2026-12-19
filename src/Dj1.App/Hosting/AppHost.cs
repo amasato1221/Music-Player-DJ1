@@ -93,6 +93,7 @@ public sealed class AppHost : IDisposable
             {
                 // キュー点はライブラリの cues.json に保存する
                 deck.CueStore = _options.Library.Cues;
+                deck.Editor = Main.Library.Editor;
             }
 
             StartAnalysis(Main.Library);
@@ -261,6 +262,7 @@ public sealed class AppHost : IDisposable
         }
 
         Analysis?.Dispose();
+        _options.Library?.DeleteUnusedArtwork();
         Output.Dispose();
         _logger.Info("終了しました");
     }

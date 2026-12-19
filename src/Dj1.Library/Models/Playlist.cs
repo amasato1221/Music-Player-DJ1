@@ -22,6 +22,14 @@ public sealed class Playlist
 
     /// <summary>曲の ID（並び順どおり。同じ曲を何度入れてもよい）</summary>
     public List<string> TrackIds { get; set; } = [];
+
+    /// <summary>写しを作る（元に戻す用。曲の並びも写す）。</summary>
+    public Playlist Copy()
+    {
+        var copy = (Playlist)MemberwiseClone();
+        copy.TrackIds = [.. TrackIds];
+        return copy;
+    }
 }
 
 /// <summary>プレイリストの作った元の値。</summary>

@@ -17,12 +17,16 @@ public sealed class CueRepository
     private readonly List<CuePoint> _cues;
     private readonly Lock _lock = new();
 
+    // これまでに使った一番大きい ID（消した ID をこの起動の間は使い回さない。元に戻すで同じ ID を戻すため）
+    private int _lastId;
+
     /// <summary>作成する（cues.json を読み込む）。</summary>
     /// <param name="store">保存先</param>
     public CueRepository(LibraryStore store)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _cues = store.Load<CuePoint>(LibraryStore.CuesFile);
+        _lastId = _cues.Count == 0 ? 0 : _cues.Max(c => c.Id);
     }
 
     /// <summary>キュー点が増えた・変わった・消えたとき（曲の ID を渡す）</summary>
@@ -112,6 +116,7 @@ public sealed class CueRepository
         {
             _cues.RemoveAll(c => c.Id == cue.Id || (cue.Kind == CueKind.Hot && c.TrackId == cue.TrackId && c.Kind == CueKind.Hot && c.Slot == cue.Slot));
             _cues.Add(cue);
+            _lastId = Math.Max(_lastId, cue.Id);
         }
 
         SaveAndNotify(cue.TrackId);
@@ -127,7 +132,7 @@ public sealed class CueRepository
 
     private CuePoint Add(CuePoint cue)
     {
-        cue.Id = _cues.Count == 0 ? 1 : _cues.Max(c => c.Id) + 1;
+        cue.Id = ++_lastId;
         _cues.Add(cue);
         return cue;
     }

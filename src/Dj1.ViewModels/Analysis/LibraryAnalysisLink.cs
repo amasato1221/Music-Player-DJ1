@@ -13,6 +13,7 @@ namespace Dj1.ViewModels.Analysis;
 /// - 解析が終わったら、ライブラリの曲に BPM・キー（音名の表記）を入れる。失敗した曲は覚えておき、一覧で「—」にする。
 /// - BPM の範囲を変えたら、全部の曲を入れ直す（前の範囲の結果は使わずに解析し直す）。
 /// - デッキに曲が載ったら、ライブラリの曲なら保存済みの結果をデッキに入れる。まだなければ先頭で解析し、終わったら入れる。
+/// - 曲の BPM・拍の位置・キーを手直ししてあれば、デッキにはその値を入れる（F-47）。手直しが変わったら載っているデッキに入れ直す。
 /// 解析の知らせは裏の作業のスレッドから来るので、<c>post</c> で画面のスレッドに移してから扱う。
 /// </summary>
 public sealed class LibraryAnalysisLink : IDisposable
@@ -21,6 +22,8 @@ public sealed class LibraryAnalysisLink : IDisposable
     private readonly AnalysisQueue _queue;
     private readonly IAnalysisStore _store;
     private readonly Dictionary<DeckSlotViewModel, string?> _deckTracks = [];
+    // デッキごとの解析の結果（Raw）と、手直しを重ねて入れた値（Applied）。ライブラリの曲が載っているデッキだけ持つ
+    private readonly Dictionary<DeckSlotViewModel, (AnalysisResult Raw, AnalysisResult Applied)> _deckResults = [];
     private readonly Action<Action> _post;
     private readonly HashSet<string> _requested = [];
     private readonly HashSet<string> _failed = [];
@@ -148,6 +151,7 @@ public sealed class LibraryAnalysisLink : IDisposable
     internal void ShowOnDeck(DeckSlotViewModel deck)
     {
         LibraryTrack? track = deck.TrackPath is string path ? _library.Tracks.FindByPath(path) : null;
+        _deckResults.Remove(deck);
         if (track is null || track.Missing)
         {
             _deckTracks[deck] = null;
@@ -168,7 +172,7 @@ public sealed class LibraryAnalysisLink : IDisposable
 
         if (stored is not null)
         {
-            deck.ApplyAnalysis(stored);
+            ApplyToDeck(deck, stored, track);
             return;
         }
 
@@ -212,11 +216,12 @@ public sealed class LibraryAnalysisLink : IDisposable
         bool failed = e.Result.Status == AnalysisStatus.Failed;
         bool failuresChanged = failed ? _failed.Add(e.TrackId) : _failed.Remove(e.TrackId);
         _library.Tracks.SetAnalysis(e.TrackId, e.Result.Bpm, e.Result.Key?.Name);
+        LibraryTrack? track = _library.Tracks.Get(e.TrackId);
         foreach ((DeckSlotViewModel deck, string? id) in _deckTracks)
         {
             if (id == e.TrackId)
             {
-                deck.ApplyAnalysis(e.Result);
+                ApplyToDeck(deck, e.Result, track);
             }
         }
 
@@ -224,6 +229,49 @@ public sealed class LibraryAnalysisLink : IDisposable
         {
             FailuresChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    /// <summary>
+    /// 解析の結果に、曲の手直し（BPM と拍の位置・キー）を重ねる。成功した結果だけに重ねる（失敗は「—」のまま）。
+    /// </summary>
+    /// <param name="result">解析の結果</param>
+    /// <param name="track">ライブラリの曲（なければ結果のまま）</param>
+    internal static AnalysisResult WithEdits(AnalysisResult result, LibraryTrack? track)
+    {
+        if (track is null || result.Status != AnalysisStatus.Done || !(track.BeatGridEdited || track.KeyEdited))
+        {
+            return result;
+        }
+
+        BeatGrid? grid = result.Grid;
+        if (track.BeatGridEdited)
+        {
+            grid = track.Bpm is double bpm && bpm > 0 ? new BeatGrid(bpm, track.FirstBeatSec ?? 0) : null;
+        }
+
+        MusicalKey? key = track.KeyEdited ? MusicalKey.ParseName(track.Key) : result.Key;
+        return result with { Grid = grid, Key = key };
+    }
+
+    /// <summary>手直しが変わった曲が載っているデッキに入れ直す（値が同じなら入れ直さない）。</summary>
+    internal void ReapplyEdits()
+    {
+        foreach ((DeckSlotViewModel deck, (AnalysisResult raw, AnalysisResult applied)) in _deckResults.ToList())
+        {
+            AnalysisResult effective = WithEdits(raw, _library.Tracks.Get(_deckTracks[deck]!));
+            if (applied.Grid != effective.Grid || applied.Key != effective.Key)
+            {
+                deck.ApplyAnalysis(effective);
+                _deckResults[deck] = (raw, effective);
+            }
+        }
+    }
+
+    private void ApplyToDeck(DeckSlotViewModel deck, AnalysisResult raw, LibraryTrack? track)
+    {
+        AnalysisResult effective = WithEdits(raw, track);
+        _deckResults[deck] = (raw, effective);
+        deck.ApplyAnalysis(effective);
     }
 
     private void OnDeckTrackChanged(object? sender, EventArgs e) => ShowOnDeck((DeckSlotViewModel)sender!);
@@ -235,6 +283,7 @@ public sealed class LibraryAnalysisLink : IDisposable
         if (!_disposed)
         {
             EnqueueUnanalyzed();
+            ReapplyEdits();
         }
     });
 }
