@@ -39,6 +39,17 @@ public sealed class FakeDialogs : ILibraryDialogs
         Asked.Add(message);
         return Task.FromResult(Confirm);
     }
+
+    /// <summary>曲の情報の画面で行う操作（null なら何もせずキャンセル）。戻り値が OK を押したか</summary>
+    public Func<TrackInfoViewModel, bool>? OnEditInfo { get; set; }
+
+    public List<TrackInfoViewModel> EditedInfos { get; } = [];
+
+    public Task<bool> EditTrackInfoAsync(TrackInfoViewModel info)
+    {
+        EditedInfos.Add(info);
+        return Task.FromResult(OnEditInfo?.Invoke(info) ?? false);
+    }
 }
 
 /// <summary>ファイル名を曲名にし、長さを決めて返すタグの読み取り。</summary>

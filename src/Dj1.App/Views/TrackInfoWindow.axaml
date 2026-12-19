@@ -1,0 +1,81 @@
+<!--
+  曲の情報（W-04、F-47）。タグ・評価・BPM・拍の位置・キーを直す。OK で書き込み（Ctrl+Z で元に戻せる）、キャンセル・× で何もしない。
+  曲ファイルのタグは書き換えない（DJ1 のライブラリだけを直す）。
+-->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:lib="using:Dj1.ViewModels.Library"
+        x:Class="Dj1.App.Views.TrackInfoWindow"
+        x:DataType="lib:TrackInfoViewModel"
+        Title="{Binding WindowTitle}"
+        Width="560" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="16" Spacing="10">
+    <TextBlock Classes="dim" Text="{Binding Path}" TextTrimming="PathSegmentEllipsis" ToolTip.Tip="{Binding Path}" />
+
+    <!-- タグと評価 -->
+    <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+      <TextBlock Text="曲名" VerticalAlignment="Center" />
+      <TextBox x:Name="TitleBox" Grid.Column="1" Text="{Binding Title}" AutomationProperties.Name="曲名" />
+      <TextBlock Grid.Row="1" Text="アーティスト" VerticalAlignment="Center" />
+      <TextBox x:Name="ArtistBox" Grid.Row="1" Grid.Column="1" Text="{Binding Artist}" AutomationProperties.Name="アーティスト" />
+      <TextBlock Grid.Row="2" Text="アルバム" VerticalAlignment="Center" />
+      <TextBox x:Name="AlbumBox" Grid.Row="2" Grid.Column="1" Text="{Binding Album}" AutomationProperties.Name="アルバム" />
+      <TextBlock Grid.Row="3" Text="ジャンル" VerticalAlignment="Center" />
+      <TextBox x:Name="GenreBox" Grid.Row="3" Grid.Column="1" Text="{Binding Genre}" AutomationProperties.Name="ジャンル" />
+      <TextBlock Grid.Row="4" Text="評価" VerticalAlignment="Center" />
+      <ComboBox x:Name="RatingCombo" Grid.Row="4" Grid.Column="1" ItemsSource="{Binding RatingChoices}" SelectedItem="{Binding Rating}" MinWidth="80"
+                AutomationProperties.Name="評価" />
+    </Grid>
+
+    <Separator />
+
+    <!-- BPM と拍の位置 -->
+    <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+      <TextBlock Text="BPM" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+        <TextBox x:Name="BpmBox" Text="{Binding BpmText}" Width="90" AutomationProperties.Name="BPM" />
+        <Button x:Name="HalfButton" Content="÷2" Command="{Binding HalfBpmCommand}" ToolTip.Tip="BPM を半分にする" AutomationProperties.Name="BPM を半分にする" />
+        <Button x:Name="DoubleButton" Content="×2" Command="{Binding DoubleBpmCommand}" ToolTip.Tip="BPM を倍にする" AutomationProperties.Name="BPM を倍にする" />
+        <Button x:Name="TapButton" Content="TAP" Command="{Binding TapCommand}" MinWidth="64"
+                ToolTip.Tip="拍に合わせて何回か押すと、間隔から BPM を出します（2 秒空けると数え直し）" AutomationProperties.Name="TAP で BPM を出す" />
+      </StackPanel>
+      <TextBlock Grid.Row="1" Text="最初の拍（秒）" VerticalAlignment="Center" />
+      <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+        <TextBox x:Name="FirstBeatBox" Text="{Binding FirstBeatText}" Width="90" AutomationProperties.Name="最初の拍の位置（秒）" />
+        <Button x:Name="ShiftBack10Button" Content="◀◀ 10ms" Command="{Binding ShiftCommand}" CommandParameter="-10"
+                ToolTip.Tip="拍の線を 10 ミリ秒前へ" AutomationProperties.Name="拍の線を 10 ミリ秒前へ" />
+        <Button x:Name="ShiftBack1Button" Content="◀ 1ms" Command="{Binding ShiftCommand}" CommandParameter="-1"
+                ToolTip.Tip="拍の線を 1 ミリ秒前へ" AutomationProperties.Name="拍の線を 1 ミリ秒前へ" />
+        <Button x:Name="ShiftForward1Button" Content="1ms ▶" Command="{Binding ShiftCommand}" CommandParameter="1"
+                ToolTip.Tip="拍の線を 1 ミリ秒後ろへ" AutomationProperties.Name="拍の線を 1 ミリ秒後ろへ" />
+        <Button x:Name="ShiftForward10Button" Content="10ms ▶▶" Command="{Binding ShiftCommand}" CommandParameter="10"
+                ToolTip.Tip="拍の線を 10 ミリ秒後ろへ" AutomationProperties.Name="拍の線を 10 ミリ秒後ろへ" />
+      </StackPanel>
+      <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+        <Button x:Name="AlignButton" Content="デッキの今の位置を 1 拍目にする" Command="{Binding AlignToPlayheadCommand}"
+                ToolTip.Tip="この曲を載せているデッキの今の位置に拍の線を合わせます（デッキに載っているときだけ）" />
+      </StackPanel>
+    </Grid>
+
+    <Grid ColumnDefinitions="110,*">
+      <TextBlock Text="キー" VerticalAlignment="Center" />
+      <ComboBox x:Name="KeyCombo" Grid.Column="1" ItemsSource="{Binding KeyChoices}" SelectedItem="{Binding SelectedKey}" MinWidth="110"
+                AutomationProperties.Name="キー" />
+    </Grid>
+
+    <DockPanel>
+      <Button x:Name="ResetButton" DockPanel.Dock="Right" Content="解析の値に戻す" Command="{Binding ResetToAnalysisCommand}"
+              ToolTip.Tip="BPM・拍の位置・キーを解析の結果に戻し、手直しの印を外します" />
+      <TextBlock x:Name="EditStateLabel" Classes="dim" Text="{Binding EditStateText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+    </DockPanel>
+
+    <TextBlock x:Name="ErrorLabel" Classes="warning" Text="{Binding ErrorText}" IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
+    <TextBlock Classes="dim" TextWrapping="Wrap" Text="曲ファイルのタグは書き換えず、DJ1 のライブラリだけを直します。OK の後でも Ctrl+Z で元に戻せます。" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="CancelButton" Content="キャンセル" IsCancel="True" />
+      <Button x:Name="OkButton" Content="OK" IsDefault="True" />
+    </StackPanel>
+  </StackPanel>
+</Window>
