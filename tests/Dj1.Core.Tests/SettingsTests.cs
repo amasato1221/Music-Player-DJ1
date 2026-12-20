@@ -40,6 +40,7 @@ public class SettingsTests
         var s = SettingsRules.Normalize(new Dj1Settings { Audio = null!, Deck = null!, Display = null!, Library = null!, General = null! });
         Assert.NotNull(s.Library);
         Assert.Empty(s.Library.Folders);
+        Assert.Empty(s.Library.P1Folders);
         Assert.NotNull(s.Audio);
         Assert.NotNull(s.Deck);
         Assert.NotNull(s.Display);
@@ -125,6 +126,7 @@ public class SettingsTests
             s.Deck.Count = DeckCount.Four;
             s.Display.Layout = ScreenLayout.Waveform;
             s.Library.Folders = ["/music/a", "/music/b"];
+            s.Library.P1Folders = ["/p1/out"];
             s.General.UpdateChannel = UpdateChannel.Developer;
             s.General.SendCrashReports = true;
             s.General.AcceptedNoticeVersion = 1;
@@ -135,6 +137,7 @@ public class SettingsTests
             Assert.Equal(DeckCount.Four, loaded.Deck.Count);
             Assert.Equal(ScreenLayout.Waveform, loaded.Display.Layout);
             Assert.Equal(["/music/a", "/music/b"], loaded.Library.Folders);
+            Assert.Equal(["/p1/out"], loaded.Library.P1Folders);
             Assert.Equal(UpdateChannel.Developer, loaded.General.UpdateChannel);
             Assert.True(loaded.General.SendCrashReports);
             Assert.Equal(1, loaded.General.AcceptedNoticeVersion);
@@ -156,8 +159,9 @@ public class SettingsTests
     {
         Assert.Equal(["/a", "/B"], SettingsRules.NormalizeFolders([" /a ", "", null, "  ", "/B", "/A", "/b"]));
         Assert.Empty(SettingsRules.NormalizeFolders(null));
-        var s = SettingsRules.Normalize(new Dj1Settings { Library = new LibrarySettings { Folders = null! } });
+        var s = SettingsRules.Normalize(new Dj1Settings { Library = new LibrarySettings { Folders = null!, P1Folders = [" /p ", "/P"] } });
         Assert.Empty(s.Library.Folders);
+        Assert.Equal(["/p"], s.Library.P1Folders);
     }
 
     [Fact]

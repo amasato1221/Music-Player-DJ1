@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    P1 との連携（v0.7、詳細設計書 6章）。P1 のプレイリスト・書き出した曲・パート分離の結果の取り込み（L-01〜L-03、F-51）と、
+    ライブラリの曲のパートを前もって作る順番待ち（F-52、P1 の共有部品 MusicSoftware.Audio.Separation を使う）。画面に依存しない。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Dj1.P1Link</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Dj1.Core\Dj1.Core.csproj" />
+    <ProjectReference Include="..\Dj1.Library\Dj1.Library.csproj" />
+    <!-- パート分離（HTDemucs / ONNX）・分離の記録（separation.json）・モデルの取得。P1 の R-01 で共有部品になったもの -->
+    <ProjectReference Include="..\..\external\p1\src\MusicSoftware.Audio.Separation\MusicSoftware.Audio.Separation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dj1.P1Link.Tests" />
+  </ItemGroup>
+</Project>
