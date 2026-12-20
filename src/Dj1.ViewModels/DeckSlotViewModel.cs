@@ -2,6 +2,7 @@ using System.Globalization;
 using Dj1.Analysis.Models;
 using Dj1.Core.Settings;
 using Dj1.Engine.Decks;
+using Dj1.Library.Editing;
 using Dj1.Library.Models;
 using Dj1.Library.Storage;
 using MusicSoftware.Core.ViewModels;
@@ -406,6 +407,12 @@ public sealed class DeckSlotViewModel : ObservableObject
 
     /// <summary>載っている曲のライブラリの ID（ライブラリから読み込んでいなければ null）</summary>
     public string? TrackId => _trackId;
+
+    /// <summary>
+    /// ライブラリの編集の入り口（あれば、ライブラリの曲のキュー点の削除を元に戻せるようにする。F-07）。
+    /// <see cref="CueStore"/> と同じライブラリのものを渡す。
+    /// </summary>
+    public LibraryEditor? Editor { get; set; }
 
     /// <summary>ホットキュー（A〜H）</summary>
     public IReadOnlyList<HotCueViewModel> HotCues { get; }
@@ -839,6 +846,19 @@ public sealed class DeckSlotViewModel : ObservableObject
         LoadCues();
     }
 
+    /// <summary>ライブラリのキュー点を消す（編集の入り口があれば元に戻せる形で）。</summary>
+    private void DeleteStoredCue(CueRepository store, int id)
+    {
+        if (Editor is not null)
+        {
+            Editor.DeleteCue(id);
+        }
+        else
+        {
+            store.Delete(id);
+        }
+    }
+
     private void PressHotCue(HotCueViewModel hot)
     {
         if (_deck.Track is null)
@@ -868,7 +888,7 @@ public sealed class DeckSlotViewModel : ObservableObject
     {
         // 消せるのは置いてあるときだけ（CanExecute で確かめ済み）
         var cue = _cues.First(c => c.Kind == CueKind.Hot && c.Slot == hot.Slot);
-        EditCues((store, _) => store.Delete(cue.Id), list => list.Remove(cue));
+        EditCues((store, _) => DeleteStoredCue(store, cue.Id), list => list.Remove(cue));
     }
 
     private void ToggleMemoryCue()
@@ -877,7 +897,7 @@ public sealed class DeckSlotViewModel : ObservableObject
         var near = _cues.FirstOrDefault(c => c.Kind == CueKind.Memory && Math.Abs(c.PositionSeconds - now) <= MemoryCueTolerance);
         if (near is not null)
         {
-            EditCues((store, _) => store.Delete(near.Id), list => list.Remove(near));
+            EditCues((store, _) => DeleteStoredCue(store, near.Id), list => list.Remove(near));
         }
         else
         {

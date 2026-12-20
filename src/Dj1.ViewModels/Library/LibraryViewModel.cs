@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Dj1.Core.Settings;
 using Dj1.Library;
+using Dj1.Library.Editing;
 using Dj1.Library.Models;
 using Dj1.Library.Playlists;
 using Dj1.Library.Query;
@@ -67,6 +68,7 @@ public sealed class LibraryViewModel : ObservableObject
         _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
         _post = post ?? throw new ArgumentNullException(nameof(post));
         _time = time ?? throw new ArgumentNullException(nameof(time));
+        Editor = new LibraryEditor(library, time);
 
         SortChoices =
         [
@@ -105,7 +107,7 @@ public sealed class LibraryViewModel : ObservableObject
             p => LoadToDeckRequested?.Invoke(this, new LoadToDeckEventArgs(SelectedRow!.Track, ParseInt(p)!.Value)),
             p => SelectedRow is { IsMissing: false } && ParseInt(p) is >= 1 and <= 4);
         PreviewCommand = new RelayCommand(() => PreviewRequested?.Invoke(this, SelectedRow!.Track), () => SelectedRow is { IsMissing: false });
-        ReanalyzeCommand = new RelayCommand(() => ReanalyzeRequested?.Invoke(this, SelectedRow!.Track), () => SelectedRow is { IsMissing: false });
+        ReanalyzeCommand = new RelayCommand(() => _ = ReanalyzeSelectedAsync(), () => SelectedRow is { IsMissing: false });
 
         _library.Tracks.Changed += (_, _) => _post(RefreshRows);
         _library.Playlists.Changed += (_, _) => _post(RebuildTree);
@@ -113,6 +115,9 @@ public sealed class LibraryViewModel : ObservableObject
         RebuildTree();
         SelectedNode = AllTracksNode;
     }
+
+    /// <summary>ライブラリの編集の入り口（元に戻す・やり直しの履歴を持つ。F-07）</summary>
+    public LibraryEditor Editor { get; }
 
     /// <summary>曲をデッキへ読み込むよう求められたとき（デッキ側がつなぐ）</summary>
     public event EventHandler<LoadToDeckEventArgs>? LoadToDeckRequested;
@@ -382,7 +387,7 @@ public sealed class LibraryViewModel : ObservableObject
         }
 
         int? parent = SelectedNode?.Kind == LibraryNodeKind.Folder ? SelectedNode.PlaylistId : null;
-        Playlist created = isFolder ? _library.Playlists.CreateFolder(name, parent) : _library.Playlists.CreatePlaylist(name, parent);
+        Playlist created = isFolder ? Editor.CreateFolder(name, parent) : Editor.CreatePlaylist(name, parent);
         SelectPlaylistNode(created.Id);
         return created;
     }
@@ -396,10 +401,13 @@ public sealed class LibraryViewModel : ObservableObject
         }
 
         string? name = await _dialogs.AskNameAsync("名前を変える", node.Name);
-        if (name is null || !_library.Playlists.Rename(id, name))
+        if (string.IsNullOrWhiteSpace(name) || _library.Playlists.Get(id) is null)
         {
             return false;
         }
+
+        // 同じ名前にしたときは履歴に積まないが、成功として扱う
+        Editor.RenamePlaylist(id, name);
 
         SelectPlaylistNode(id);
         return true;
@@ -419,7 +427,7 @@ public sealed class LibraryViewModel : ObservableObject
             return false;
         }
 
-        _library.Playlists.Delete(id);
+        Editor.DeletePlaylist(id);
         SelectedNode = AllTracksNode;
         return true;
     }
@@ -488,7 +496,33 @@ public sealed class LibraryViewModel : ObservableObject
             return false;
         }
 
-        return _library.RemoveTrack(row.Id);
+        return Editor.RemoveTracks([row.Id]) > 0;
+    }
+
+    /// <summary>
+    /// 選んでいる曲を解析し直すよう求める。BPM・拍の位置・キーを手直ししてあれば、手直しが消えることを確かめてから消す（元に戻せる）。
+    /// </summary>
+    /// <returns>求めた。曲を選んでいない・見つからない曲・やめたなら false</returns>
+    public async Task<bool> ReanalyzeSelectedAsync()
+    {
+        if (SelectedRow is not { IsMissing: false } row)
+        {
+            return false;
+        }
+
+        LibraryTrack track = row.Track;
+        if (track.BeatGridEdited || track.KeyEdited)
+        {
+            if (!await _dialogs.ConfirmAsync($"「{row.Title}」の手直しした BPM・拍の位置・キーは、解析の結果に置き換わります。解析し直しますか？（Ctrl+Z で手直しに戻せます）"))
+            {
+                return false;
+            }
+
+            Editor.ResetEdits(track.Id);
+        }
+
+        ReanalyzeRequested?.Invoke(this, track);
+        return true;
     }
 
     /// <summary>曲一覧を作り直す（選んでいる曲はできるだけ残す）。</summary>
@@ -642,7 +676,7 @@ public sealed class LibraryViewModel : ObservableObject
     {
         // 実行できるのは曲を選び、引数が ID のときだけ（CanExecute で確かめ済み）
         int id = (int)parameter!;
-        if (_library.Playlists.AddTracks(id, [SelectedRow!.Id]))
+        if (Editor.AddToPlaylist(id, [SelectedRow!.Id]))
         {
             MessageText = $"「{SelectedRow.Title}」を「{_library.Playlists.Get(id)!.Name}」に加えました";
         }
@@ -651,7 +685,7 @@ public sealed class LibraryViewModel : ObservableObject
     private void RemoveSelectedFromPlaylist()
     {
         // 実行できるのはプレイリストの曲を選んでいるときだけ（CanEditPlaylistOrder で確かめ済み）
-        _library.Playlists.RemoveAt(SelectedNode!.PlaylistId!.Value, SelectedRow!.PlaylistIndex!.Value);
+        Editor.RemoveFromPlaylist(SelectedNode!.PlaylistId!.Value, SelectedRow!.PlaylistIndex!.Value);
     }
 
     private void MoveSelected(int delta)
@@ -659,7 +693,7 @@ public sealed class LibraryViewModel : ObservableObject
         int id = SelectedNode!.PlaylistId!.Value;
         int from = SelectedRow!.PlaylistIndex!.Value;
         string trackId = SelectedRow.Id;
-        if (_library.Playlists.MoveTrack(id, from, from + delta))
+        if (Editor.MoveInPlaylist(id, from, from + delta))
         {
             SelectedRow = Rows.FirstOrDefault(r => r.Id == trackId && r.PlaylistIndex == from + delta);
         }
@@ -667,7 +701,7 @@ public sealed class LibraryViewModel : ObservableObject
 
     private void SetRating(object? parameter)
     {
-        _library.Tracks.SetRating(SelectedRow!.Id, ParseInt(parameter)!.Value);
+        Editor.SetRating(SelectedRow!.Id, ParseInt(parameter)!.Value);
     }
 
     private void RaiseCommandStates()

@@ -70,8 +70,9 @@ public sealed class TrackRepositoryTests : IDisposable
         Assert.Equal(t.Id + ".png", t.ArtworkFile);
         Assert.True(File.Exists(_store.ArtworkPath(t.ArtworkFile)));
 
+        // 外しても画像はすぐには消さない（元に戻すため。起動時・終了時に MusicLibrary.DeleteUnusedArtwork で消す）
         Assert.True(repo.Remove(t.Id));
-        Assert.False(File.Exists(_store.ArtworkPath(t.ArtworkFile)));
+        Assert.True(File.Exists(_store.ArtworkPath(t.ArtworkFile)));
         Assert.False(repo.Remove(t.Id));
     }
 

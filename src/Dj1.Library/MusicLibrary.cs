@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Dj1.Core.Logging;
 using Dj1.Library.Playlists;
 using Dj1.Library.Scanning;
@@ -11,6 +12,8 @@ namespace Dj1.Library;
 /// </summary>
 public sealed class MusicLibrary
 {
+    private readonly IAppLogger _logger;
+
     /// <summary>作成する（ライブラリのフォルダの JSON を読み込む）。</summary>
     /// <param name="folder">ライブラリのフォルダ（Dj1Paths.Library）</param>
     /// <param name="logger">ログ</param>
@@ -20,6 +23,7 @@ public sealed class MusicLibrary
     {
         ArgumentNullException.ThrowIfNull(logger);
         IAppLogger tagged = new TaggedLogger(logger);
+        _logger = tagged;
         TimeProvider clock = time ?? TimeProvider.System;
         Store = new LibraryStore(folder, tagged);
         Tracks = new TrackRepository(Store, clock);
@@ -30,6 +34,9 @@ public sealed class MusicLibrary
         TagReader = tagReader ?? new TagLibTagReader(tagged);
         Scanner = new FolderScanner(Tracks, TagReader, tagged);
         PlaylistFiles = new PlaylistFiles(Tracks, Playlists, TagReader);
+
+        // 前回外した曲（元に戻すためにすぐには消さない）のジャケット画像を片付ける
+        DeleteUnusedArtwork();
     }
 
     /// <summary>JSON の保存先</summary>
@@ -58,6 +65,45 @@ public sealed class MusicLibrary
 
     /// <summary>M3U の読み込み・書き出し</summary>
     public PlaylistFiles PlaylistFiles { get; }
+
+    /// <summary>
+    /// どの曲も使っていないジャケット画像を消す（起動時と終了時に呼ぶ）。消した数を返す。
+    /// 外した曲の画像は元に戻せるように、この起動の間は残しておく。
+    /// </summary>
+    public int DeleteUnusedArtwork()
+    {
+        var used = new HashSet<string>(
+            Tracks.All.Select(t => t.ArtworkFile).OfType<string>(),
+            StringComparer.OrdinalIgnoreCase);
+        int deleted = 0;
+        foreach (string name in ArtworkFileNames())
+        {
+            if (!used.Contains(name))
+            {
+                Store.DeleteArtwork(name);
+                deleted++;
+            }
+        }
+
+        return deleted;
+    }
+
+    /// <summary>ジャケット画像のフォルダにあるファイル名（フォルダがない・読めないときは空）。</summary>
+    [ExcludeFromCodeCoverage(Justification = "読めないのは OS の権限などで失敗したときだけ。起動・終了を止めないよう空として扱う")]
+    private string[] ArtworkFileNames()
+    {
+        try
+        {
+            return Directory.Exists(Store.ArtworkFolder)
+                ? [.. Directory.EnumerateFiles(Store.ArtworkFolder).Select(Path.GetFileName).OfType<string>()]
+                : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.Warn("ジャケット画像のフォルダを読めないので、使っていない画像の片付けを飛ばします", ex);
+            return [];
+        }
+    }
 
     /// <summary>曲をライブラリから外し、すべてのプレイリストとパートの組からも外す（曲ファイル・パートのファイルは消さない）。</summary>
     /// <param name="trackId">曲の ID</param>
