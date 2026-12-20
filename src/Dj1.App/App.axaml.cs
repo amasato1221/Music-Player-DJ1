@@ -15,6 +15,8 @@ using Dj1.Core.Platform;
 using Dj1.Analysis.Detection;
 using Dj1.Library;
 using Dj1.Engine.Decks;
+using Dj1.P1Link.Stems;
+using MusicSoftware.Audio.Separation;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Settings;
@@ -112,6 +114,16 @@ public sealed class App : Application
             PickLibraryFolder = libraryDialogs.PickFolderAsync,
             OpenForAnalysis = path => new WaveStreamAudioDecoder(master.AudioFiles.OpenForPlayback(path)),
             AnalysisFolder = paths.Analysis,
+            P1Paths = MusicSoftware.Core.Platform.AppPaths.Current,
+            StemsFolder = paths.Stems,
+            ModelFolder = Path.Combine(paths.LocalData, "models"),
+            CreateStemSeparator = modelFolder => new P1StemSeparator(new StemSeparationDependencies
+            {
+                OpenDecoder = path => new WaveStreamAudioDecoder(master.AudioFiles.OpenForPlayback(path)),
+                ModelFolder = modelFolder,
+                DefaultSaveFolder = paths.Stems,
+            }),
+            P1ImportDialogs = libraryDialogs,
         });
         window.DataContext = _host.Start();
         window.Opened += async (_, _) => await _host.RunStartupAsync();

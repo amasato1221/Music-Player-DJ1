@@ -21,4 +21,10 @@ public interface IAppDialogs
 
     /// <summary>ヘルプ（バージョン情報・利用上の注意）を出して閉じるまで待つ。</summary>
     Task ShowHelpAsync(HelpViewModel viewModel);
+
+    /// <summary>「P1 から取り込み」の窓（W-03）を出す。閉じたら終わる。</summary>
+    Task ShowP1ImportAsync(Dj1.ViewModels.P1.P1ImportViewModel viewModel);
+
+    /// <summary>パート分離の準備の窓（W-06、AI モデルの取得）を出す。取得できたら true。</summary>
+    Task<bool> ShowStemModelAsync(Dj1.ViewModels.P1.StemModelViewModel viewModel);
 }

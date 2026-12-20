@@ -91,13 +91,13 @@ public sealed class LibraryViewModelTests : IDisposable
     }
 
     [Fact]
-    public void 最初は全曲を追加日の新しい順で出しツリーは3つ()
+    public void 最初は全曲を追加日の新しい順で出しツリーは4つ()
     {
         AddTrack("古い", minutesAgo: 10);
         AddTrack("新しい", minutesAgo: 1);
         var vm = NewVm();
 
-        Assert.Equal([LibraryViewModel.AllTracksName, LibraryViewModel.PlaylistsName, LibraryViewModel.HistoryName], vm.Nodes.Select(n => n.Name));
+        Assert.Equal([LibraryViewModel.AllTracksName, LibraryViewModel.P1TracksName, LibraryViewModel.PlaylistsName, LibraryViewModel.HistoryName], vm.Nodes.Select(n => n.Name));
         Assert.Same(vm.AllTracksNode, vm.SelectedNode);
         Assert.Equal("全曲", vm.ListTitle);
         Assert.Equal(["新しい", "古い"], vm.Rows.Select(r => r.Title));

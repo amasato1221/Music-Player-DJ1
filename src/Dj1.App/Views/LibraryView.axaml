@@ -46,6 +46,8 @@
                   ToolTip.Tip="M3U / M3U8 を読み込む（P1 のプレイリストも）" AutomationProperties.Name="プレイリストを読み込む" />
           <Button x:Name="ExportButton" Content="書出" Command="{Binding ExportPlaylistCommand}" Margin="0,0,4,4"
                   ToolTip.Tip="選んでいるプレイリストを M3U8 に書き出す（P1 で開けます）" AutomationProperties.Name="プレイリストを書き出す" />
+          <Button x:Name="ImportFromP1Button" Content="P1 から" Command="{Binding ImportFromP1Command}" Margin="0,0,4,4"
+                  ToolTip.Tip="P1 のプレイリスト・書き出し先・パート分離の結果を取り込む" AutomationProperties.Name="P1 から取り込み" />
         </WrapPanel>
       </Grid>
     </Border>
@@ -67,7 +69,7 @@
         </Grid>
 
         <!-- 見出し（列の幅は行と同じ） -->
-        <Grid Grid.Row="1" ColumnDefinitions="32,3*,2*,2*,56,48,52,70,84" Margin="8,0">
+        <Grid Grid.Row="1" ColumnDefinitions="32,3*,2*,2*,56,48,52,70,84,76" Margin="8,0">
           <TextBlock Grid.Column="1" Classes="dim" Text="曲名" />
           <TextBlock Grid.Column="2" Classes="dim" Text="アーティスト" />
           <TextBlock Grid.Column="3" Classes="dim" Text="アルバム" />
@@ -76,6 +78,7 @@
           <TextBlock Grid.Column="6" Classes="dim" Text="長さ" />
           <TextBlock Grid.Column="7" Classes="dim" Text="評価" />
           <TextBlock Grid.Column="8" Classes="dim" Text="追加日" />
+          <TextBlock Grid.Column="9" Classes="dim" Text="パート" ToolTip.Tip="パート（ボーカル・ドラム・ベース・その他）を作ってあるか" />
         </Grid>
 
         <ListBox x:Name="TrackList" Grid.Row="2" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
@@ -88,6 +91,9 @@
               <MenuItem Header="デッキ 4 へ" Command="{Binding LoadToDeckCommand}" CommandParameter="4" />
               <MenuItem Header="試聴" Command="{Binding PreviewCommand}" />
               <MenuItem x:Name="ReanalyzeMenu" Header="解析し直す（BPM・キー・波形）" Command="{Binding ReanalyzeCommand}" />
+              <MenuItem x:Name="PrepareStemsMenu" Header="パートを作る（ボーカル・ドラム・ベース・その他）" Command="{Binding PrepareStemsCommand}" />
+              <MenuItem x:Name="CancelStemsMenu" Header="パートを作るのを取り消す" Command="{Binding CancelStemsCommand}" />
+              <MenuItem x:Name="RemoveStemsMenu" Header="パートを外す" Command="{Binding RemoveStemsCommand}" />
               <Separator />
               <MenuItem x:Name="AddToPlaylistMenu" Header="プレイリストへ加える" ItemsSource="{Binding PlaylistTargets}">
                 <MenuItem.Styles>
@@ -115,7 +121,7 @@
           </ListBox.ContextMenu>
           <ListBox.ItemTemplate>
             <DataTemplate DataType="lib:TrackRowViewModel">
-              <Grid ColumnDefinitions="32,3*,2*,2*,56,48,52,70,84" Classes.missing="{Binding IsMissing}"
+              <Grid ColumnDefinitions="32,3*,2*,2*,56,48,52,70,84,76" Classes.missing="{Binding IsMissing}"
                     AutomationProperties.Name="{Binding AccessibleName}">
                 <Image Width="26" Height="26" HorizontalAlignment="Left" IsVisible="{Binding HasArtwork}"
                        Source="{Binding ArtworkPath, Converter={x:Static c:ArtworkConverter.Instance}}" />
@@ -127,6 +133,7 @@
                 <TextBlock Grid.Column="6" Text="{Binding DurationText}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="7" Text="{Binding RatingText}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="8" Text="{Binding AddedText}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="9" Text="{Binding StemText}" Classes="dim" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>

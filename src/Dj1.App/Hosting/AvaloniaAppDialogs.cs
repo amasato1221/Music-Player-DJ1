@@ -33,4 +33,10 @@ public sealed class AvaloniaAppDialogs : IAppDialogs
 
     /// <inheritdoc />
     public Task ShowHelpAsync(HelpViewModel viewModel) => HelpWindow.ShowAsync(_owner, viewModel);
+
+    /// <inheritdoc />
+    public Task ShowP1ImportAsync(Dj1.ViewModels.P1.P1ImportViewModel viewModel) => P1ImportWindow.ShowAsync(_owner, viewModel);
+
+    /// <inheritdoc />
+    public Task<bool> ShowStemModelAsync(Dj1.ViewModels.P1.StemModelViewModel viewModel) => StemModelWindow.ShowAsync(_owner, viewModel);
 }

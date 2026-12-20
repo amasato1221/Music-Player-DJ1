@@ -1,4 +1,7 @@
 using Dj1.Library;
+using Dj1.P1Link.Stems;
+using Dj1.ViewModels.P1;
+using MusicSoftware.Core.Platform;
 using MusicSoftware.Audio.Abstractions;
 using Dj1.ViewModels.Library;
 using Dj1.Engine.Decks;
@@ -78,4 +81,19 @@ public sealed class AppHostOptions
 
     /// <summary>解析の結果の保存先（analysis フォルダ。null なら解析しない）</summary>
     public string? AnalysisFolder { get; init; }
+
+    /// <summary>P1 の保存場所（P1 連携 v0.7。null なら P1 連携・パートの準備を使わない）</summary>
+    public AppPaths? P1Paths { get; init; }
+
+    /// <summary>DJ1 のパートを置くフォルダ（Dj1Paths.Stems）</summary>
+    public string? StemsFolder { get; init; }
+
+    /// <summary>DJ1 の AI モデルのフォルダ（P1 が取得済みなら P1 のフォルダを使う）</summary>
+    public string? ModelFolder { get; init; }
+
+    /// <summary>パートを作る部品を作る処理（引数はモデルのフォルダ。null ならパートの準備を使わない）</summary>
+    public Func<string, IStemSeparator>? CreateStemSeparator { get; init; }
+
+    /// <summary>「P1 から取り込み」の窓のファイル・フォルダの選択</summary>
+    public IP1ImportDialogs? P1ImportDialogs { get; init; }
 }

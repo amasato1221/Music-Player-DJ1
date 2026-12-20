@@ -10,4 +10,14 @@ public interface ITrackDecoder
     /// <param name="cancellationToken">取り消し</param>
     /// <exception cref="TrackLoadException">読めなかった</exception>
     TrackAudio Decode(string path, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// パートのファイルを読んで、パートで鳴らす曲として展開する（F-22。裏の作業から呼ぶ）。
+    /// 既定では 1 ファイルずつ <see cref="Decode"/> で読み、16bit のパートにする。
+    /// </summary>
+    /// <param name="parts">パートごとのファイル（ボーカル・ドラム・ベース・その他の 4 個。無いパートは null か空）</param>
+    /// <param name="cancellationToken">取り消し</param>
+    /// <exception cref="TrackLoadException">読めなかった</exception>
+    TrackAudio DecodeStems(IReadOnlyList<IReadOnlyList<string>?> parts, CancellationToken cancellationToken) =>
+        TrackAudio.FromStems(StemAudio.Build(parts, path => Decode(path, cancellationToken)));
 }

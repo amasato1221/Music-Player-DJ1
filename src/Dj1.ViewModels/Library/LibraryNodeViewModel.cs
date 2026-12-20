@@ -23,6 +23,9 @@ public enum LibraryNodeKind
 
     /// <summary>履歴の 1 日</summary>
     HistoryDay,
+
+    /// <summary>「P1 から」の曲（v0.7、L-01〜L-03 で取り込んだ曲）</summary>
+    P1Tracks,
 }
 
 /// <summary>
