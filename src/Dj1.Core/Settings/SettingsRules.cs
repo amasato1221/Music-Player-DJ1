@@ -86,6 +86,7 @@ public static class SettingsRules
         }
 
         s.Library.Folders = NormalizeFolders(s.Library.Folders);
+        s.Library.P1Folders = NormalizeFolders(s.Library.P1Folders);
 
         // 知らない系統は安定版にする（手で書き換えた場合に開発者版が届かないように。P1 と同じ）
         if (!Enum.IsDefined(s.General.UpdateChannel))

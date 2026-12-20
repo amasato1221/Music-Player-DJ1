@@ -1,3 +1,4 @@
+using Dj1.ViewModels.P1;
 using Dj1.App.Hosting;
 using Dj1.ViewModels;
 using MusicSoftware.Core.Diagnostics;
@@ -103,6 +104,26 @@ public sealed class FakeDialogs : IAppDialogs
     {
         Shown.Add("help");
         return Help(viewModel);
+    }
+
+    /// <summary>「P1 から取り込み」の窓が出たときの処理</summary>
+    public Func<P1ImportViewModel, Task> P1Import { get; set; } = _ => Task.CompletedTask;
+
+    /// <summary>パート分離の準備の窓の答え</summary>
+    public Func<StemModelViewModel, Task<bool>> StemModel { get; set; } = _ => Task.FromResult(false);
+
+    /// <inheritdoc />
+    public Task ShowP1ImportAsync(P1ImportViewModel viewModel)
+    {
+        Shown.Add("p1import");
+        return P1Import(viewModel);
+    }
+
+    /// <inheritdoc />
+    public Task<bool> ShowStemModelAsync(StemModelViewModel viewModel)
+    {
+        Shown.Add("stemmodel");
+        return StemModel(viewModel);
     }
 }
 

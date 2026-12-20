@@ -38,6 +38,9 @@ public sealed class LibraryStore
     /// <summary>キュー点のファイル名</summary>
     public const string CuesFile = "cues.json";
 
+    /// <summary>パートの組のファイル名（v0.7）</summary>
+    public const string StemsFile = "stems.json";
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

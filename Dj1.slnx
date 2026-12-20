@@ -4,6 +4,7 @@
     <Project Path="src/Dj1.Engine/Dj1.Engine.csproj" />
     <Project Path="src/Dj1.Analysis/Dj1.Analysis.csproj" />
     <Project Path="src/Dj1.Library/Dj1.Library.csproj" />
+    <Project Path="src/Dj1.P1Link/Dj1.P1Link.csproj" />
     <Project Path="src/Dj1.ViewModels/Dj1.ViewModels.csproj" />
     <Project Path="src/Dj1.App/Dj1.App.csproj" />
   </Folder>
@@ -12,6 +13,7 @@
     <Project Path="tests/Dj1.Engine.Tests/Dj1.Engine.Tests.csproj" />
     <Project Path="tests/Dj1.Analysis.Tests/Dj1.Analysis.Tests.csproj" />
     <Project Path="tests/Dj1.Library.Tests/Dj1.Library.Tests.csproj" />
+    <Project Path="tests/Dj1.P1Link.Tests/Dj1.P1Link.Tests.csproj" />
     <Project Path="tests/Dj1.ViewModels.Tests/Dj1.ViewModels.Tests.csproj" />
     <Project Path="tests/Dj1.App.Tests/Dj1.App.Tests.csproj" />
   </Folder>

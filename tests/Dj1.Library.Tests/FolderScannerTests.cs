@@ -183,3 +183,61 @@ public sealed class FolderScannerTests : IDisposable
         Assert.Equal(expected, SupportedAudioFormats.IsSupported(name));
     }
 }
+
+/// <summary>P1 の書き出し先フォルダの取り込み（P1連携_テスト仕様書 3.2、L-02）。</summary>
+public sealed class FolderScannerP1Tests : IDisposable
+{
+    private readonly TempDir _dir = new();
+    private readonly RecordingLogger _log = new();
+    private readonly FakeTagReader _tags = new();
+    private readonly TrackRepository _tracks;
+    private readonly FolderScanner _scanner;
+
+    public FolderScannerP1Tests()
+    {
+        var store = new LibraryStore(Path.Combine(_dir.Path, "library"), _log);
+        _tracks = new TrackRepository(store, new FakeTime());
+        _scanner = new FolderScanner(_tracks, _tags, _log);
+    }
+
+    public void Dispose() => _dir.Dispose();
+
+    private string Song(string folder, string name)
+    {
+        string path = _dir.Touch(folder, name);
+        _tags.Tags[path] = new TrackTags(name, "A", "", "", 100 + name.Length);
+        return path;
+    }
+
+    [Fact]
+    public void T_L07_P1のフォルダの曲はP1から_普通のフォルダの曲はローカル()
+    {
+        string p1 = Song("p1out", "mix.wav");
+        string local = Song("music", "a.mp3");
+        var result = _scanner.Scan([Path.Combine(_dir.Path, "music")], [Path.Combine(_dir.Path, "p1out")]);
+        Assert.Equal(2, result.Added);
+        Assert.Equal(TrackSources.P1, _tracks.FindByPath(p1)!.Source);
+        Assert.Equal(TrackSources.Local, _tracks.FindByPath(local)!.Source);
+    }
+
+    [Fact]
+    public void T_L08_同じフォルダが両方にあればP1として1回だけ調べる()
+    {
+        string p1 = Song("both", "mix.wav");
+        string folder = Path.Combine(_dir.Path, "both");
+        var result = _scanner.Scan([folder, folder], [folder, folder]);
+        Assert.Equal(1, result.Added);
+        Assert.Equal(TrackSources.P1, _tracks.FindByPath(p1)!.Source);
+        Assert.Single(_tags.Reads);
+    }
+
+    [Fact]
+    public void T_L09_P1のフォルダが無ければ見つからないフォルダに数え_nullは例外()
+    {
+        string missing = Path.Combine(_dir.Path, "none");
+        var result = _scanner.Scan([], [missing]);
+        Assert.Equal([missing], result.MissingFolders);
+        Assert.Throws<ArgumentNullException>(() => _scanner.Scan(null!, []));
+        Assert.Throws<ArgumentNullException>(() => _scanner.Scan([], null!));
+    }
+}

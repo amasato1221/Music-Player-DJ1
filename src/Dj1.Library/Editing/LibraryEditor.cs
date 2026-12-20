@@ -303,6 +303,7 @@ public sealed class LibraryEditor
         LibraryTrack saved = track.Copy();
         int index = _library.Tracks.IndexOf(trackId);
         IReadOnlyList<(int PlaylistId, int Index)> places = _library.Playlists.FindTrack(trackId);
+        StemSet? stems = _library.Stems.Get(trackId);   // パートの組（v0.7）も一緒に外れるので覚えておく
         _library.RemoveTrack(trackId);
         Record(
             RemoveTracksName,
@@ -315,6 +316,11 @@ public sealed class LibraryEditor
                 foreach ((int playlistId, int at) in places)
                 {
                     _library.Playlists.AddTracks(playlistId, [trackId], at);
+                }
+
+                if (stems is not null)
+                {
+                    _library.Stems.Set(stems);
                 }
             });
         return true;

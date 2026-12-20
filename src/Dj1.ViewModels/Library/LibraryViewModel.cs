@@ -32,6 +32,9 @@ public sealed class LibraryViewModel : ObservableObject
     /// <summary>「プレイリスト」の表示名</summary>
     public const string PlaylistsName = "プレイリスト";
 
+    /// <summary>「P1 から」の表示名</summary>
+    public const string P1TracksName = "P1 から";
+
     /// <summary>「履歴」の表示名</summary>
     public const string HistoryName = "履歴";
 
@@ -54,6 +57,7 @@ public sealed class LibraryViewModel : ObservableObject
     private CancellationTokenSource? _scanCancel;
     private KeyNotation _keyNotation;
     private Func<string, bool> _isAnalysisFailed = _ => false;
+    private Func<string, string>? _stemStatusOf;
 
     /// <summary>作成する。</summary>
     /// <param name="library">ライブラリ</param>
@@ -87,7 +91,8 @@ public sealed class LibraryViewModel : ObservableObject
         AllTracksNode = new LibraryNodeViewModel(LibraryNodeKind.AllTracks, AllTracksName);
         PlaylistsNode = new LibraryNodeViewModel(LibraryNodeKind.PlaylistsRoot, PlaylistsName) { IsExpanded = true };
         HistoryNode = new LibraryNodeViewModel(LibraryNodeKind.HistoryRoot, HistoryName);
-        Nodes = [AllTracksNode, PlaylistsNode, HistoryNode];
+        P1TracksNode = new LibraryNodeViewModel(LibraryNodeKind.P1Tracks, P1TracksName);
+        Nodes = [AllTracksNode, P1TracksNode, PlaylistsNode, HistoryNode];
 
         RescanCommand = new RelayCommand(() => _ = RescanAsync(), () => !IsScanning);
         CancelScanCommand = new RelayCommand(() => _scanCancel?.Cancel(), () => IsScanning);
@@ -116,10 +121,15 @@ public sealed class LibraryViewModel : ObservableObject
             UndoCommand.RaiseCanExecuteChanged();
             RedoCommand.RaiseCanExecuteChanged();
         };
+        PrepareStemsCommand = new RelayCommand(() => PrepareStemsRequested?.Invoke(this, SelectedRow!.Track), () => SelectedRow is { IsMissing: false });
+        CancelStemsCommand = new RelayCommand(() => CancelStemsRequested?.Invoke(this, SelectedRow!.Track), () => SelectedRow is not null);
+        RemoveStemsCommand = new RelayCommand(() => _ = RemoveSelectedStemsAsync(), () => SelectedRow is not null && _library.Stems.Has(SelectedRow.Id));
+        ImportFromP1Command = new RelayCommand(() => ImportFromP1Requested?.Invoke(this, EventArgs.Empty));
 
         _library.Tracks.Changed += (_, _) => _post(RefreshRows);
         _library.Playlists.Changed += (_, _) => _post(RebuildTree);
         _library.History.Changed += (_, _) => _post(RebuildTree);
+        _library.Stems.Changed += (_, _) => _post(RefreshRows);
         RebuildTree();
         SelectedNode = AllTracksNode;
     }
@@ -141,6 +151,29 @@ public sealed class LibraryViewModel : ObservableObject
 
     /// <summary>曲を解析し直すよう求められたとき（右クリックの「解析し直す」。解析とのつなぎ LibraryAnalysisLink が受ける）</summary>
     public event EventHandler<LibraryTrack>? ReanalyzeRequested;
+
+    /// <summary>曲のパートを作るよう求められたとき（右クリックの「パートを作る」。LibraryStemLink が受ける。F-52）</summary>
+    public event EventHandler<LibraryTrack>? PrepareStemsRequested;
+
+    /// <summary>パート作りの予約を取り消すよう求められたとき（LibraryStemLink が受ける）</summary>
+    public event EventHandler<LibraryTrack>? CancelStemsRequested;
+
+    /// <summary>「P1 から取り込み」が押されたとき（W-03 の窓を出す）</summary>
+    public event EventHandler? ImportFromP1Requested;
+
+    /// <summary>P1 の書き出し先として登録したフォルダ（設定 library.p1Folders を返す。再読み込みで一緒に調べる。L-02）</summary>
+    public Func<IReadOnlyList<string>> P1Folders { get; set; } = () => [];
+
+    /// <summary>パートの状態の表示（曲の ID から。null ならパートの組があれば「あり」）</summary>
+    public Func<string, string>? StemStatusOf
+    {
+        get => _stemStatusOf;
+        set
+        {
+            _stemStatusOf = value;
+            RefreshRows();
+        }
+    }
 
     /// <summary>キーの表記（設定 display.keyNotation。変えると一覧を作り直す）</summary>
     public KeyNotation KeyNotation
@@ -177,6 +210,9 @@ public sealed class LibraryViewModel : ObservableObject
 
     /// <summary>「履歴」</summary>
     public LibraryNodeViewModel HistoryNode { get; }
+
+    /// <summary>「P1 から」</summary>
+    public LibraryNodeViewModel P1TracksNode { get; }
 
     /// <summary>曲一覧</summary>
     public ObservableCollection<TrackRowViewModel> Rows { get; } = [];
@@ -342,13 +378,66 @@ public sealed class LibraryViewModel : ObservableObject
     /// <summary>選んだ曲を解析し直す（見つからない曲はできない）</summary>
     public RelayCommand ReanalyzeCommand { get; }
 
+    /// <summary>パートを作る（F-52）</summary>
+    public RelayCommand PrepareStemsCommand { get; }
+
+    /// <summary>パート作りを取り消す</summary>
+    public RelayCommand CancelStemsCommand { get; }
+
+    /// <summary>パートを外す（DJ1 が作ったパートはファイルも消す）</summary>
+    public RelayCommand RemoveStemsCommand { get; }
+
+    /// <summary>P1 から取り込む（W-03）</summary>
+    public RelayCommand ImportFromP1Command { get; }
+
+    /// <summary>フォルダを中身ごと消す処理（テストで失敗を起こすために差し替える）</summary>
+    internal Action<string> DeleteFolder { get; set; } = folder => Directory.Delete(folder, recursive: true);
+
+    /// <summary>操作の結果を出す（取り込み・パート作りの結果など、ほかの部品から）。</summary>
+    /// <param name="message">文</param>
+    public void ShowMessage(string message) => MessageText = message ?? string.Empty;
+
+    /// <summary>
+    /// 選んだ曲のパートを外す（確認してから）。DJ1 が作ったパートはファイルも消す（P1 から取り込んだパートのファイルは P1 のものなので消さない）。
+    /// </summary>
+    public async Task<bool> RemoveSelectedStemsAsync()
+    {
+        if (SelectedRow is not TrackRowViewModel row || _library.Stems.Get(row.Id) is not StemSet set)
+        {
+            return false;
+        }
+
+        if (!await _dialogs.ConfirmAsync($"「{row.Title}」のパートを外しますか？（元の曲で鳴らすようになります）"))
+        {
+            return false;
+        }
+
+        _library.Stems.Remove(row.Id);
+        if (set.CreatedBy == StemCreators.Dj1 && Directory.Exists(set.Folder))
+        {
+            try
+            {
+                DeleteFolder(set.Folder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                MessageText = $"パートのファイルを消せませんでした: {ex.Message}";
+                return true;
+            }
+        }
+
+        MessageText = $"「{row.Title}」のパートを外しました";
+        return true;
+    }
+
     /// <summary>
     /// 登録フォルダを裏で調べ、結果を表示する。フォルダが未登録なら案内だけ出す。
     /// </summary>
     public async Task<ScanResult?> RescanAsync()
     {
         IReadOnlyList<string> folders = _folders();
-        if (folders.Count == 0)
+        IReadOnlyList<string> p1Folders = P1Folders();
+        if (folders.Count == 0 && p1Folders.Count == 0)
         {
             MessageText = NoFolderText;
             return null;
@@ -360,7 +449,7 @@ public sealed class LibraryViewModel : ObservableObject
         MessageText = "フォルダを調べています…";
         try
         {
-            ScanResult result = await Task.Run(() => _library.Scanner.Scan(folders, cancel.Token));
+            ScanResult result = await Task.Run(() => _library.Scanner.Scan(folders, p1Folders, cancel.Token));
             MessageText = DescribeScan(result);
             return result;
         }
@@ -631,6 +720,9 @@ public sealed class LibraryViewModel : ObservableObject
             case LibraryNodeKind.AllTracks:
                 rows.AddRange(_library.Tracks.All.OrderByDescending(t => t.AddedAt).Select(t => Row(t, zone)));
                 break;
+            case LibraryNodeKind.P1Tracks:
+                rows.AddRange(_library.Tracks.All.Where(t => t.Source == TrackSources.P1).OrderByDescending(t => t.AddedAt).Select(t => Row(t, zone)));
+                break;
             case LibraryNodeKind.Playlist:
                 Playlist? playlist = _library.Playlists.Get(node.PlaylistId!.Value);
                 List<string> ids = playlist?.TrackIds ?? [];
@@ -673,7 +765,11 @@ public sealed class LibraryViewModel : ObservableObject
         {
             KeyNotation = KeyNotation,
             AnalysisFailed = _isAnalysisFailed(t.Id),
+            StemText = _stemStatusOf?.Invoke(t.Id) ?? (_library.Stems.Has(t.Id) ? StemStatusHas : string.Empty),
         };
+
+    /// <summary>パートがある曲の表示</summary>
+    public const string StemStatusHas = "あり";
 
     /// <summary>ツリーのプレイリスト・履歴を作り直す（選んでいる項目はできるだけ残す）。</summary>
     public void RebuildTree()
@@ -799,6 +895,9 @@ public sealed class LibraryViewModel : ObservableObject
         PreviewCommand.RaiseCanExecuteChanged();
         ReanalyzeCommand.RaiseCanExecuteChanged();
         EditInfoCommand.RaiseCanExecuteChanged();
+        PrepareStemsCommand.RaiseCanExecuteChanged();
+        CancelStemsCommand.RaiseCanExecuteChanged();
+        RemoveStemsCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>引数を数にする（数か数の文字列。ほかは null）。</summary>

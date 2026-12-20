@@ -302,6 +302,25 @@ public sealed class LibraryEditorTests : IDisposable
         Assert.Throws<ArgumentNullException>(() => _ed.RemoveTracks(null!));
     }
 
+    // U-15b パートの組がある曲を外して戻すと、パートの組も戻る（v0.7。無い曲は組を作らない。P1連携_テスト仕様書 T-L10）
+    [Fact]
+    public void ライブラリから外すのを戻すとパートの組も戻る()
+    {
+        LibraryTrack a = Track("a");
+        LibraryTrack b = Track("b");
+        _lib.Stems.Set(new StemSet { TrackId = a.Id, Folder = "f", Parts = [new StemPart { Kind = StemPartKinds.Drums, Files = ["d.wav"] }] });
+
+        Assert.Equal(2, _ed.RemoveTracks([a.Id, b.Id]));
+        Assert.False(_lib.Stems.Has(a.Id));
+
+        Assert.True(_ed.Undo());
+        Assert.Equal(["d.wav"], _lib.Stems.Get(a.Id)!.AllFiles);
+        Assert.False(_lib.Stems.Has(b.Id));
+
+        Assert.True(_ed.Redo());
+        Assert.False(_lib.Stems.Has(a.Id));
+    }
+
     // U-16 キュー点の削除を戻す・やり直す。ないものは null
     [Fact]
     public void キュー点の削除を戻せる()
