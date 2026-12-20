@@ -79,4 +79,7 @@ public sealed class LibraryDialogs : ILibraryDialogs, Dj1.ViewModels.P1.IP1Impor
 
     /// <inheritdoc />
     public Task<bool> ConfirmAsync(string message) => ConfirmWindow.ShowAsync(_owner, message);
+
+    /// <inheritdoc />
+    public Task<bool> EditTrackInfoAsync(TrackInfoViewModel info) => TrackInfoWindow.ShowAsync(_owner, info);
 }

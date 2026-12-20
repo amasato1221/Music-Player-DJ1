@@ -20,4 +20,8 @@ public interface ILibraryDialogs
     /// <summary>確認する。はいなら true。</summary>
     /// <param name="message">確認の文</param>
     Task<bool> ConfirmAsync(string message);
+
+    /// <summary>曲の情報の画面（W-04）を出す。OK で閉じたら true（<see cref="TrackInfoViewModel.Result"/> に値が入っている）。</summary>
+    /// <param name="info">画面の中身</param>
+    Task<bool> EditTrackInfoAsync(TrackInfoViewModel info);
 }

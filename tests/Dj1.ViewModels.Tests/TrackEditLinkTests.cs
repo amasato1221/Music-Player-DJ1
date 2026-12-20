@@ -357,4 +357,18 @@ public sealed class TrackEditLinkTests : IDisposable
         vm.ReanalyzeCommand.Execute(null);
         Assert.Single(got);
     }
+
+    // 判定: 保存した結果が 解析済み / 失敗 / ない / 読めない（例外）
+    [Fact]
+    public void L_11_曲の情報の画面へ渡す解析の値は解析済みのものだけ()
+    {
+        using var link = Link();
+        _store.Save("ok", Done(), _queue.Options);
+        _store.Save("ng", new AnalysisResult(AnalysisStatus.Failed, 60, null, null, WaveformData.Empty), _queue.Options);
+
+        Assert.Equal(new BeatGrid(128, 0.1), link.LoadAnalyzed("ok")!.Grid);
+        Assert.Null(link.LoadAnalyzed("ng"));
+        Assert.Null(link.LoadAnalyzed("none"));
+        Assert.Null(link.LoadAnalyzed("a/b"));   // ファイル名にできない ID
+    }
 }

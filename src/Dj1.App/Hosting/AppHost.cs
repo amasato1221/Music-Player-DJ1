@@ -110,6 +110,10 @@ public sealed class AppHost : IDisposable
                 deck.Editor = Main.Library.Editor;
             }
 
+            // 曲の情報の画面の「今の位置を 1 拍目に」: その曲を載せているデッキの位置
+            var decks = Main.Decks;
+            Main.Library.PlayheadOf = id => decks.FirstOrDefault(d => d.TrackId == id && d.HasTrack)?.Deck.PositionSeconds;
+
             StartAnalysis(Main.Library);
             StartP1Link(Main.Library);
             StartLibraryScan();
@@ -300,6 +304,7 @@ public sealed class AppHost : IDisposable
         Analysis.FailuresChanged += (_, _) => library.RefreshRows();
         library.IsAnalysisFailed = Analysis.IsFailed;
         library.ReanalyzeRequested += (_, track) => Analysis.Reanalyze(track);
+        library.AnalyzedValuesOf = id => Analysis.LoadAnalyzed(id) is { } r ? new AnalyzedValues(r.Bpm, r.Grid?.FirstBeatSeconds, r.Key?.Name) : null;
         SetDeckKeyNotation();
         Analysis.AttachDecks(Main!.Decks);
 

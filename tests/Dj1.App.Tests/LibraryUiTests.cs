@@ -31,6 +31,14 @@ internal sealed class StubDialogs : ILibraryDialogs
     public Task<string?> AskNameAsync(string title, string initial) => Task.FromResult(Name);
 
     public Task<bool> ConfirmAsync(string message) => Task.FromResult(true);
+
+    public List<TrackInfoViewModel> EditedInfos { get; } = [];
+
+    public Task<bool> EditTrackInfoAsync(TrackInfoViewModel info)
+    {
+        EditedInfos.Add(info);
+        return Task.FromResult(false);
+    }
 }
 
 /// <summary>ファイル名を曲名にするタグの読み取り（Throw なら例外を投げる）。</summary>

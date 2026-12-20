@@ -43,7 +43,14 @@ public static class Ui
     public static void Run(Action action) => Session.Dispatch(action, CancellationToken.None).GetAwaiter().GetResult();
 
     /// <summary>画面のスレッドで非同期の処理を実行して終わるまで待つ。</summary>
-    public static void RunAsync(Func<Task> action) => Session.Dispatch(action, CancellationToken.None).GetAwaiter().GetResult();
+    public static void RunAsync(Func<Task> action) => Session.Dispatch(
+        async () =>
+        {
+            // Func<Task> のままだと Dispatch<Task> が選ばれて中の処理の終わりを待たないので、結果のある形にして最後まで待つ
+            await action();
+            return true;
+        },
+        CancellationToken.None).GetAwaiter().GetResult();
 
     /// <summary>たまった画面の処理を進める。</summary>
     public static void Flush() => Dispatcher.UIThread.RunJobs();

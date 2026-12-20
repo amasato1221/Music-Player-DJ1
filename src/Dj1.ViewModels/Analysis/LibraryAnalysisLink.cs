@@ -181,6 +181,21 @@ public sealed class LibraryAnalysisLink : IDisposable
         _queue.EnqueueFirst(track.Id, track.Path);
     }
 
+    /// <summary>保存済みの解析の結果（今の BPM の範囲のもの）を読む。ない・読めない・失敗なら null（曲の情報の画面が使う）。</summary>
+    /// <param name="trackId">曲の ID</param>
+    public AnalysisResult? LoadAnalyzed(string trackId)
+    {
+        try
+        {
+            return _store.LoadCurrent(trackId, _queue.Options) is { Status: AnalysisStatus.Done } r ? r : null;
+        }
+        catch (Exception)
+        {
+            // 読めなければ「解析の値」はないものとして扱う
+            return null;
+        }
+    }
+
     /// <summary>演奏中か（デッキのどれかが鳴っている）を知らせる。</summary>
     /// <param name="playing">演奏中か</param>
     public void SetPlaying(bool playing) => _queue.IsPlaying = playing;

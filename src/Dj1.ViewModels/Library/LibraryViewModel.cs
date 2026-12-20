@@ -113,6 +113,14 @@ public sealed class LibraryViewModel : ObservableObject
             p => SelectedRow is { IsMissing: false } && ParseInt(p) is >= 1 and <= 4);
         PreviewCommand = new RelayCommand(() => PreviewRequested?.Invoke(this, SelectedRow!.Track), () => SelectedRow is { IsMissing: false });
         ReanalyzeCommand = new RelayCommand(() => _ = ReanalyzeSelectedAsync(), () => SelectedRow is { IsMissing: false });
+        EditInfoCommand = new RelayCommand(() => _ = EditSelectedInfoAsync(), () => SelectedRow is not null);
+        UndoCommand = new RelayCommand(() => Undo(), () => Editor.CanUndo);
+        RedoCommand = new RelayCommand(() => Redo(), () => Editor.CanRedo);
+        Editor.History.Changed += (_, _) =>
+        {
+            UndoCommand.RaiseCanExecuteChanged();
+            RedoCommand.RaiseCanExecuteChanged();
+        };
         PrepareStemsCommand = new RelayCommand(() => PrepareStemsRequested?.Invoke(this, SelectedRow!.Track), () => SelectedRow is { IsMissing: false });
         CancelStemsCommand = new RelayCommand(() => CancelStemsRequested?.Invoke(this, SelectedRow!.Track), () => SelectedRow is not null);
         RemoveStemsCommand = new RelayCommand(() => _ = RemoveSelectedStemsAsync(), () => SelectedRow is not null && _library.Stems.Has(SelectedRow.Id));
@@ -128,6 +136,12 @@ public sealed class LibraryViewModel : ObservableObject
 
     /// <summary>ライブラリの編集の入り口（元に戻す・やり直しの履歴を持つ。F-07）</summary>
     public LibraryEditor Editor { get; }
+
+    /// <summary>曲の解析の結果を返す処理（曲の情報の画面の「解析の値に戻す」に使う。解析がなければ null のまま）</summary>
+    public Func<string, AnalyzedValues?>? AnalyzedValuesOf { get; set; }
+
+    /// <summary>曲を載せているデッキの今の位置（秒）を返す処理（載っていなければ null を返す。曲の情報の画面の「今の位置を 1 拍目に」に使う）</summary>
+    public Func<string, double?>? PlayheadOf { get; set; }
 
     /// <summary>曲をデッキへ読み込むよう求められたとき（デッキ側がつなぐ）</summary>
     public event EventHandler<LoadToDeckEventArgs>? LoadToDeckRequested;
@@ -588,6 +602,71 @@ public sealed class LibraryViewModel : ObservableObject
         return Editor.RemoveTracks([row.Id]) > 0;
     }
 
+    /// <summary>曲の情報を開く（右クリック「曲の情報…」）</summary>
+    public RelayCommand EditInfoCommand { get; }
+
+    /// <summary>元に戻す（Ctrl+Z）</summary>
+    public RelayCommand UndoCommand { get; }
+
+    /// <summary>やり直す（Ctrl+Y・Ctrl+Shift+Z）</summary>
+    public RelayCommand RedoCommand { get; }
+
+    /// <summary>
+    /// 選んでいる曲の情報の画面を出し、OK なら手直しを書き込む（元に戻せる）。
+    /// </summary>
+    /// <returns>書き込んだ。曲を選んでいない・やめた・何も変えていないなら false</returns>
+    public async Task<bool> EditSelectedInfoAsync()
+    {
+        if (SelectedRow is not TrackRowViewModel row)
+        {
+            return false;
+        }
+
+        string id = row.Id;
+        Func<string, double?>? playhead = PlayheadOf;
+        var info = new TrackInfoViewModel(
+            row.Track,
+            AnalyzedValuesOf?.Invoke(id),
+            playhead is null ? null : () => playhead(id),
+            KeyNotation,
+            _time);
+        if (!await _dialogs.EditTrackInfoAsync(info) || info.Result is null || !Editor.EditTrack(id, info.Result))
+        {
+            return false;
+        }
+
+        MessageText = $"「{_library.Tracks.Get(id)!.Title}」の情報を変えました（Ctrl+Z で元に戻せます）";
+        return true;
+    }
+
+    /// <summary>元に戻す。戻したら操作の名前を知らせる。</summary>
+    /// <returns>戻した</returns>
+    public bool Undo()
+    {
+        string? name = Editor.UndoName;
+        if (!Editor.Undo())
+        {
+            return false;
+        }
+
+        MessageText = $"「{name}」を元に戻しました";
+        return true;
+    }
+
+    /// <summary>やり直す。やり直したら操作の名前を知らせる。</summary>
+    /// <returns>やり直した</returns>
+    public bool Redo()
+    {
+        string? name = Editor.RedoName;
+        if (!Editor.Redo())
+        {
+            return false;
+        }
+
+        MessageText = $"「{name}」をやり直しました";
+        return true;
+    }
+
     /// <summary>
     /// 選んでいる曲を解析し直すよう求める。BPM・拍の位置・キーを手直ししてあれば、手直しが消えることを確かめてから消す（元に戻せる）。
     /// </summary>
@@ -815,6 +894,7 @@ public sealed class LibraryViewModel : ObservableObject
         LoadToDeckCommand.RaiseCanExecuteChanged();
         PreviewCommand.RaiseCanExecuteChanged();
         ReanalyzeCommand.RaiseCanExecuteChanged();
+        EditInfoCommand.RaiseCanExecuteChanged();
         PrepareStemsCommand.RaiseCanExecuteChanged();
         CancelStemsCommand.RaiseCanExecuteChanged();
         RemoveStemsCommand.RaiseCanExecuteChanged();

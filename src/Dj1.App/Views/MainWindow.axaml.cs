@@ -128,11 +128,16 @@ public sealed partial class MainWindow : Window, IAudioFilePicker
     internal static Task? LoadDropped(object? source, IReadOnlyList<string> files) =>
         DeckAt(source) is { } deck && files.Count > 0 ? deck.LoadFileAsync(files[0]) : null;
 
+    /// <summary>文字の入力欄でキーを押しているか（そのときは欄の Ctrl+Z を優先する）。</summary>
+    /// <param name="source">キーを受けた部品</param>
+    internal static bool IsTyping(object? source) => source is TextBox;
+
     /// <summary>1 秒ごとに時刻の表示を進める。</summary>
     internal void OnClockTick() => (DataContext as MainViewModel)?.Tick();
 
     /// <summary>
-    /// キー操作（Tab で 2/4 デッキ、Ctrl+, または ⌘+, で設定、F1 でヘルプ）。
+    /// キー操作（Tab で 2/4 デッキ、Ctrl+, または ⌘+, で設定、F1 でヘルプ、
+    /// Ctrl+Z（⌘+Z）でライブラリの編集を元に戻す、Ctrl+Y・Ctrl+Shift+Z（⌘+Shift+Z）でやり直す。文字の入力欄にいるときは欄の Ctrl+Z を優先する）。
     /// </summary>
     internal void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
@@ -155,6 +160,12 @@ public sealed partial class MainWindow : Window, IAudioFilePicker
         else if (e.Key == Key.F1)
         {
             vm.OpenHelpCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (command && (e.Key is Key.Z or Key.Y) && vm.Library is { } library && !IsTyping(e.Source))
+        {
+            bool redo = e.Key == Key.Y || e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            _ = redo ? library.Redo() : library.Undo();
             e.Handled = true;
         }
     }
