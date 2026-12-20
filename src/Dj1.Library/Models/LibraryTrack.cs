@@ -35,17 +35,29 @@ public sealed class LibraryTrack
     /// <summary>ライブラリに入れた日時</summary>
     public DateTimeOffset AddedAt { get; set; }
 
-    /// <summary>BPM（解析の結果。まだなら null）</summary>
+    /// <summary>BPM（解析の結果、または手直しした値。まだなら null）</summary>
     public double? Bpm { get; set; }
 
-    /// <summary>キー（解析の結果。例 "Am"。まだなら null）</summary>
+    /// <summary>キー（解析の結果、または手直しした値。例 "Am"。まだなら null）</summary>
     public string? Key { get; set; }
+
+    /// <summary>最初の拍の位置（秒。拍の線を手直ししたときだけ入る。解析の結果は解析側の保存にある）</summary>
+    public double? FirstBeatSec { get; set; }
+
+    /// <summary>BPM と拍の位置を手直しした（解析の結果で上書きしない。F-47）</summary>
+    public bool BeatGridEdited { get; set; }
+
+    /// <summary>キーを手直しした（解析の結果で上書きしない。F-47）</summary>
+    public bool KeyEdited { get; set; }
 
     /// <summary>ジャケット画像のファイル名（library/artwork の中。なければ null）</summary>
     public string? ArtworkFile { get; set; }
 
     /// <summary>曲ファイルが見つからない（灰色で表示する）</summary>
     public bool Missing { get; set; }
+
+    /// <summary>写しを作る（元に戻す用。中身はすべて値なので浅い写しでよい）。</summary>
+    public LibraryTrack Copy() => (LibraryTrack)MemberwiseClone();
 }
 
 /// <summary>曲の入り口の値。</summary>

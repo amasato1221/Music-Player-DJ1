@@ -17,12 +17,16 @@ public sealed class PlaylistRepository
     private readonly List<Playlist> _playlists;
     private readonly Lock _lock = new();
 
+    // これまでに使った一番大きい ID（消した ID をこの起動の間は使い回さない。元に戻すで同じ ID を戻すため）
+    private int _lastId;
+
     /// <summary>作成する（playlists.json を読み込む）。</summary>
     /// <param name="store">保存先</param>
     public PlaylistRepository(LibraryStore store)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _playlists = store.Load<Playlist>(LibraryStore.PlaylistsFile);
+        _lastId = _playlists.Count == 0 ? 0 : _playlists.Max(p => p.Id);
     }
 
     /// <summary>プレイリストが変わったとき</summary>
@@ -217,6 +221,77 @@ public sealed class PlaylistRepository
         return removed;
     }
 
+    /// <summary>プレイリスト（フォルダなら中身も）の写し。元に戻す用に消す前に取っておく。なければ空。</summary>
+    /// <param name="id">ID</param>
+    public IReadOnlyList<Playlist> CopySubtree(int id)
+    {
+        lock (_lock)
+        {
+            if (_playlists.Find(p => p.Id == id) is null)
+            {
+                return [];
+            }
+
+            var ids = new HashSet<int> { id };
+            CollectDescendants(id, ids);
+            return [.. _playlists.Where(p => ids.Contains(p.Id)).Select(p => p.Copy())];
+        }
+    }
+
+    /// <summary>
+    /// 消したプレイリスト・フォルダを元に戻す（元に戻す F-07 用）。同じ ID が既にあるものは戻さない。
+    /// </summary>
+    /// <param name="items">消す前に <see cref="CopySubtree"/> で取った写し</param>
+    /// <returns>戻した数</returns>
+    public int Restore(IEnumerable<Playlist> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        int restored = 0;
+        lock (_lock)
+        {
+            foreach (Playlist item in items)
+            {
+                if (_playlists.Exists(p => p.Id == item.Id))
+                {
+                    continue;
+                }
+
+                _playlists.Add(item.Copy());
+                _lastId = Math.Max(_lastId, item.Id);
+                restored++;
+            }
+        }
+
+        if (restored > 0)
+        {
+            Flush();
+        }
+
+        return restored;
+    }
+
+    /// <summary>曲が入っているプレイリストと位置（プレイリストの ID の順、位置の小さい順）。</summary>
+    /// <param name="trackId">曲の ID</param>
+    public IReadOnlyList<(int PlaylistId, int Index)> FindTrack(string trackId)
+    {
+        lock (_lock)
+        {
+            var found = new List<(int, int)>();
+            foreach (Playlist p in _playlists.OrderBy(p => p.Id))
+            {
+                for (int i = 0; i < p.TrackIds.Count; i++)
+                {
+                    if (p.TrackIds[i] == trackId)
+                    {
+                        found.Add((p.Id, i));
+                    }
+                }
+            }
+
+            return found;
+        }
+    }
+
     private Playlist Create(string? name, int? parentId, bool isFolder, string source, string fallback)
     {
         Playlist item;
@@ -229,7 +304,7 @@ public sealed class PlaylistRepository
 
             item = new Playlist
             {
-                Id = _playlists.Count == 0 ? 1 : _playlists.Max(p => p.Id) + 1,
+                Id = ++_lastId,
                 ParentId = parentId,
                 Name = string.IsNullOrWhiteSpace(name) ? fallback : name.Trim(),
                 IsFolder = isFolder,
