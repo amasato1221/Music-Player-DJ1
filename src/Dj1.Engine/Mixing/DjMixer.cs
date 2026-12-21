@@ -1,4 +1,5 @@
 using Dj1.Engine.Fx;
+using Dj1.Engine.Recording;
 using NAudio.Wave;
 
 namespace Dj1.Engine.Mixing;
@@ -25,6 +26,7 @@ public sealed class DjMixer
     private volatile float _cueMix;
     private volatile float _headphoneVolume = 0.8f;
     private volatile ColorFxType _colorFx = ColorFxType.Filter;
+    private volatile IMasterTap? _masterTap;
     private double _bpm = FxCatalog.DefaultBpm;
     private float _appliedMaster = -1f;
     private float[] _master = [];
@@ -113,6 +115,15 @@ public sealed class DjMixer
         set => _cueRing.MaxLatencyFrames = Math.Clamp(value, 1, CueCapacityMs) * DjEngine.MixFormat.SampleRate / 1000;
     }
 
+    /// <summary>
+    /// マスターの音（リミッターの後・マスター出力と同じ音）を受け取る口（ミックス録音、3.6）。null なら渡さない。
+    /// </summary>
+    public IMasterTap? MasterTap
+    {
+        get => _masterTap;
+        set => _masterTap = value;
+    }
+
     /// <summary>試聴のバッファ（確認用）</summary>
     internal CueRingBuffer CueRing => _cueRing;
 
@@ -164,6 +175,7 @@ public sealed class DjMixer
         _appliedMaster = masterGain;
         _limiter.Process(mix);
         MeasureMaster(mix);
+        _masterTap?.Write(mix);
 
         MixCue(cue, mix, anyCue);
         _cueRing.Write(cue);
