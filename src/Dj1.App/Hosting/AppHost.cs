@@ -19,6 +19,7 @@ using Dj1.P1Link.Locating;
 using Dj1.P1Link.Stems;
 using MusicSoftware.Audio.Separation;
 using MusicSoftware.Core.Diagnostics;
+using MusicSoftware.Core.Help;
 using MusicSoftware.Core.Logging;
 using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Update;
@@ -252,8 +253,20 @@ public sealed class AppHost : IDisposable
             () => CheckForUpdateAsync(manual: true))
         {
             OpenKeyBindings = () => Main?.OpenKeyBindingsCommand.Execute(null),
+            OpenManual = _options.OpenFile is { } open ? () => OpenManual(open) : null,
         };
         return _options.Dialogs.ShowHelpAsync(vm);
+    }
+
+    /// <summary>説明書（PDF）を開く。ない・開けないときは案内を出す（v1.0）。</summary>
+    /// <param name="open">ファイルを開く処理</param>
+    private void OpenManual(Action<string> open)
+    {
+        UserManualOpenResult result = Dj1UserManual.Open(_options.AppDirectory, _options.FileExists, open, (title, message) => _ = _options.Dialogs.InformAsync(title, message));
+        if (result != UserManualOpenResult.Opened)
+        {
+            _logger.Warn($"説明書を開けませんでした（{result}）");
+        }
     }
 
     /// <summary>

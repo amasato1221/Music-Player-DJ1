@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    DJ1 の説明書（PDF）を作る道具（docs/02_詳細設計書.md 9.3、v1.0）。
+    中身は P1 の tools/ManualBuilder（原稿の決まり・画面写真の枠・Chrome での印刷）をそのまま使い、題名だけ DJ1 にする（P1 は変更しない）。
+    原稿は docs/説明書/*.md、画面写真は Dj1.App.Tests の ManualScreenshotTests が TestResults/manual-shots に撮る。
+    リリース（.github/workflows/release.yml）で Windows 版・Mac 版を毎回作り直し、アプリに同梱する。使い方は docs/説明書/README.md。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Dj1.ManualBuilder</RootNamespace>
+    <AssemblyName>Dj1ManualBuilder</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dj1.ManualBuilder.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../external/p1/tools/ManualBuilder/ManualBuilder.csproj" />
+  </ItemGroup>
+</Project>

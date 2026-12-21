@@ -582,3 +582,18 @@ public class HelpKeyBindingsTests
         Assert.False(new HelpViewModel("1.0.0", "/logs", () => string.Empty, () => Task.CompletedTask).OpenKeyBindingsCommand.CanExecute(null));
     }
 }
+
+/// <summary>ヘルプの「説明書（PDF）」（説明書 テスト仕様書 T-M36）。</summary>
+public class HelpManualTests
+{
+    [Fact]
+    public void T_M36_開く処理があるときだけ押せる()
+    {
+        int opened = 0;
+        var vm = new HelpViewModel("1.0.0", "/logs", () => string.Empty, () => Task.CompletedTask) { OpenManual = () => opened++ };
+        Assert.True(vm.OpenManualCommand.CanExecute(null));
+        vm.OpenManualCommand.Execute(null);
+        Assert.Equal(1, opened);
+        Assert.False(new HelpViewModel("1.0.0", "/logs", () => string.Empty, () => Task.CompletedTask).OpenManualCommand.CanExecute(null));
+    }
+}

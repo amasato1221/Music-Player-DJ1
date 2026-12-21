@@ -141,6 +141,17 @@ jobs:
       - name: アプリを発行（.NET 同梱、64bit。net10.0-windows は Windows 用の部品を使うビルド）
         run: dotnet publish ${{ env.APP_PROJECT }} -c Release -f net10.0-windows -r win-x64 --self-contained true -p:Version=${{ env.VERSION }} -o publish
 
+      # 新規ユーザー向けの説明書（docs/説明書/、docs/02_詳細設計書.md 9.3）。画面写真は上のテスト（ManualScreenshotTests）が撮ったもの。
+      # アプリの Manual/UserManual.pdf に入れ（「ヘルプ → 説明書（PDF）」で開く）、リリースの資産にも添付する。作れなければ公開しない
+      - name: 説明書（PDF、Windows 版）を作ってアプリに同梱
+        run: dotnet run --project tools/Dj1.ManualBuilder -c Release -- --platform windows --source docs/説明書 --images TestResults/manual-shots --version ${{ env.VERSION }} --pdf publish/Manual/UserManual.pdf
+
+      - name: 説明書を公開のジョブへ渡す
+        uses: actions/upload-artifact@v4
+        with:
+          name: manual-windows
+          path: publish/Manual/UserManual.pdf
+
       - name: Velopack のツールを準備
         run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
 
@@ -207,6 +218,18 @@ jobs:
 
       - name: アプリを発行（.NET 同梱。net10.0 は Mac 用の部品を使うビルド）
         run: dotnet publish "$APP_PROJECT" -c Release -f net10.0 -r ${{ matrix.rid }} --self-contained true -p:Version="$VERSION" -o publish
+
+      # 説明書（Mac 版）。画面写真は上のテスト（ManualScreenshotTests）が撮ったもの。.app の中（Contents/MacOS/Manual）に入る。作れなければ公開しない
+      - name: 説明書（PDF、Mac 版）を作ってアプリに同梱
+        run: dotnet run --project tools/Dj1.ManualBuilder -c Release -- --platform mac --source docs/説明書 --images TestResults/manual-shots --version "$VERSION" --pdf publish/Manual/UserManual.pdf
+
+      # Intel 用と Apple シリコン用で中身は同じなので、片方だけをリリースの資産に添付する
+      - name: 説明書を公開のジョブへ渡す
+        if: matrix.rid == 'osx-arm64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: manual-mac
+          path: publish/Manual/UserManual.pdf
 
       - name: Info.plist を作る
         run: build/mac/make-info-plist.sh --version "$VERSION" --executable "$MAC_MAIN_EXE" --output mac-out/Info.plist
@@ -290,3 +313,18 @@ jobs:
           for ch in osx-x64-dev osx-arm64-dev; do
             vpk "[osx]" upload github --channel "$ch" --merge --pre --repoUrl "$REPO_URL" --publish --releaseName "$name" --tag "v$VERSION" --targetCommitish "$GITHUB_SHA" --token "$GH_TOKEN"
           done
+
+      # 説明書（PDF）をリリースの資産に添付する（アプリを入れる前に読みたい人向け。アプリには同梱済み）
+      - name: 説明書を受け取る
+        uses: actions/download-artifact@v4
+        with:
+          pattern: manual-*
+          path: manuals
+
+      - name: 説明書をリリースに添付
+        run: |
+          set -euo pipefail
+          mkdir -p upload
+          cp manuals/manual-windows/UserManual.pdf upload/DJ1-Manual-Windows.pdf
+          cp manuals/manual-mac/UserManual.pdf upload/DJ1-Manual-Mac.pdf
+          gh release upload "v$VERSION" upload/*.pdf --clobber --repo "$GITHUB_REPOSITORY"
