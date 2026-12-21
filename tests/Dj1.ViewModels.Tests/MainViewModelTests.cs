@@ -313,4 +313,68 @@ public class MainViewModelTests
         vm.RefreshDecks();
         Assert.True(vm.IsPerforming);
     }
+
+    [Fact]
+    public async Task T_R100_録音中は演奏中_録音の問題はお知らせに出る_外すと切る()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "dj1-mainrec-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var mixer = new Dj1.Engine.Mixing.DjMixer();
+            var decks = Enumerable.Range(1, 4).Select(n => new DeckPlayer(n, new StubDecoder())).ToArray();
+            var vm = new MainViewModel(_settings, _saved.Add, _time, mixer, decks);
+            Assert.Null(vm.Recording);
+            var recording = new Dj1.ViewModels.Recording.MixRecordingViewModel(
+                mixer, vm.Decks, (f, n) => new Dj1.Engine.Recording.MixRecorder(f, n, pumpInterval: TimeSpan.Zero), () => folder, _time);
+            vm.Recording = recording;
+            vm.Recording = recording;   // 同じものは何もしない
+            Assert.Same(recording, vm.Recording);
+            recording.ToggleCommand.Execute(null);
+            Assert.True(vm.IsPerforming);
+            vm.RefreshDecks();
+            Assert.True(vm.IsPerforming);
+
+            // デッキが鳴って止まっても、録音中なら演奏中のまま
+            await decks[0].LoadAsync("a.wav");
+            decks[0].Read(new float[96]);
+            decks[0].PlayPause();
+            decks[0].Read(new float[96]);
+            vm.RefreshDecks();
+            Assert.True(vm.Decks[0].IsPlaying);
+            decks[0].PlayPause();
+            decks[0].Read(new float[4800]);
+            vm.RefreshDecks();
+            Assert.False(vm.Decks[0].IsPlaying);
+            Assert.True(vm.IsPerforming);
+
+            // 保存の画面を受け取る先が無くても止まる
+            recording.ToggleCommand.Execute(null);
+            Assert.False(recording.IsRecording);
+            Assert.False(vm.IsPerforming);
+
+            // 始められないときの文はお知らせに出る
+            File.WriteAllText(Path.Combine(folder, "ふさぐ"), "x");
+            var blocked = new Dj1.ViewModels.Recording.MixRecordingViewModel(
+                mixer, vm.Decks, (f, n) => new Dj1.Engine.Recording.MixRecorder(f, n), () => Path.Combine(folder, "ふさぐ", "中"), _time);
+            vm.Recording = blocked;
+            blocked.ToggleCommand.Execute(null);
+            Assert.StartsWith(Dj1.ViewModels.Recording.MixRecordingViewModel.StartFailedText, vm.NoticeText, StringComparison.Ordinal);
+
+            // 外すと前の録音の変化・問題は伝わらない
+            vm.Recording = null;
+            vm.NoticeText = null;
+            recording.ToggleCommand.Execute(null);
+            Assert.False(vm.IsPerforming);
+            blocked.ToggleCommand.Execute(null);
+            Assert.Null(vm.NoticeText);
+            recording.StopForExit();
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
 }

@@ -4,6 +4,7 @@ using Dj1.Core.Update;
 using Dj1.Engine.Decks;
 using Dj1.Engine.Mixing;
 using Dj1.ViewModels.Library;
+using Dj1.ViewModels.Recording;
 using MusicSoftware.Audio.Platform;
 using MusicSoftware.Core.Update;
 using MusicSoftware.Core.ViewModels;
@@ -26,6 +27,7 @@ public sealed class MainViewModel : ObservableObject
     private string _clockText = string.Empty;
     private string _outputText = string.Empty;
     private LibraryViewModel? _library;
+    private MixRecordingViewModel? _recording;
     private string _windowTitle = Dj1UpdateFeeds.WindowTitle(null);
     private string _updateText = string.Empty;
     private bool _isUpdateReady;
@@ -124,7 +126,7 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>
     /// 演奏中か（いずれかのデッキが再生中・CUE で鳴らしている間、録音中）。演奏中は「再起動して更新」を押せない（基本設計書 8章）。
-    /// デッキの分は <see cref="RefreshDecks"/> が書き換える（録音は v0.7 で足す）。
+    /// デッキの分は <see cref="RefreshDecks"/> が、録音の分は <see cref="Recording"/> の録音中の変化が書き換える。
     /// </summary>
     public bool IsPerforming
     {
@@ -278,6 +280,37 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// ミックス録音（上部バーの録音ボタン、F-53。起動の組み立てで入れる。まだなら null）。
+    /// 入れると、録音中も演奏中として扱い、録音の問題を上部バーのお知らせに出す（外すと切る）。
+    /// </summary>
+    public MixRecordingViewModel? Recording
+    {
+        get => _recording;
+        set
+        {
+            MixRecordingViewModel? old = _recording;
+            if (!SetProperty(ref _recording, value))
+            {
+                return;
+            }
+
+            if (old is not null)
+            {
+                old.PropertyChanged -= OnRecordingChanged;
+                old.Problem -= OnRecordingProblem;
+            }
+
+            if (value is not null)
+            {
+                value.PropertyChanged += OnRecordingChanged;
+                value.Problem += OnRecordingProblem;
+            }
+
+            UpdatePerforming();
+        }
+    }
+
     /// <summary>2 デッキにする</summary>
     public RelayCommand SetTwoDecksCommand { get; }
 
@@ -317,15 +350,28 @@ public sealed class MainViewModel : ObservableObject
         }
 
         Sync.Update();
+        _recording?.Refresh();
 
-        // デッキが鳴り始めた・全部止まったときだけ書き換える（録音など、ほかの理由で演奏中にした分は消さない）
+        // デッキが鳴り始めた・全部止まったときだけ書き換える
         bool sounding = Decks.Any(d => d.IsPlaying || d.IsCuePreview);
         if (sounding != _decksSounding)
         {
             _decksSounding = sounding;
-            IsPerforming = sounding;
+            UpdatePerforming();
         }
     }
+
+    private void UpdatePerforming() => IsPerforming = _decksSounding || _recording?.IsRecording == true;
+
+    private void OnRecordingChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MixRecordingViewModel.IsRecording))
+        {
+            UpdatePerforming();
+        }
+    }
+
+    private void OnRecordingProblem(object? sender, string text) => NoticeText = text;
 
     /// <summary>時刻の表示を今の時刻にする（画面が定期的に呼ぶ）。</summary>
     public void Tick() => ClockText = _time.GetLocalNow().ToString("HH:mm", CultureInfo.InvariantCulture);

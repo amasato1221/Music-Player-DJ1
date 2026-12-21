@@ -125,6 +125,16 @@ public sealed class FakeDialogs : IAppDialogs
         Shown.Add("stemmodel");
         return StemModel(viewModel);
     }
+
+    /// <summary>録音の保存の窓が出たときの処理</summary>
+    public Func<Dj1.ViewModels.Recording.RecordingSaveViewModel, Task> RecordingSave { get; set; } = _ => Task.CompletedTask;
+
+    /// <inheritdoc />
+    public Task ShowRecordingSaveAsync(Dj1.ViewModels.Recording.RecordingSaveViewModel viewModel)
+    {
+        Shown.Add("recordingsave");
+        return RecordingSave(viewModel);
+    }
 }
 
 /// <summary>送った報告を覚える窓口。</summary>

@@ -27,4 +27,7 @@ public interface IAppDialogs
 
     /// <summary>パート分離の準備の窓（W-06、AI モデルの取得）を出す。取得できたら true。</summary>
     Task<bool> ShowStemModelAsync(Dj1.ViewModels.P1.StemModelViewModel viewModel);
+
+    /// <summary>録音の保存の窓（W-05）を出す。閉じたら終わる（×で閉じたら今の名前で保存される）。</summary>
+    Task ShowRecordingSaveAsync(Dj1.ViewModels.Recording.RecordingSaveViewModel viewModel);
 }

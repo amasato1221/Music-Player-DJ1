@@ -11,5 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Dj1.Engine.Tests" />
+    <!-- 録音の画面の中身のテストで、書けなくなる録音を作る（ファイルの開き方の差し替え） -->
+    <InternalsVisibleTo Include="Dj1.ViewModels.Tests" />
   </ItemGroup>
 </Project>

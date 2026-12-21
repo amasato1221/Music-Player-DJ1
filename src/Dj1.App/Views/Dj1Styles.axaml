@@ -82,6 +82,11 @@
     <Setter Property="MinWidth" Value="20" />
     <Setter Property="MinHeight" Value="30" />
   </Style>
+  <!-- 録音ボタン（録音中は赤） -->
+  <Style Selector="Button.record.on /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#C0392B" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
   <Style Selector="Button.mini">
     <Setter Property="Padding" Value="0,1" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />

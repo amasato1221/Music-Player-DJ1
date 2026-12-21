@@ -42,6 +42,7 @@ public sealed class LibraryViewModel : ObservableObject
     public const string NoFolderText = "ライブラリのフォルダが未登録です（設定 → ライブラリ で登録してください）";
 
     private readonly MusicLibrary _library;
+    private Dj1.P1Link.Locating.P1Launcher? _p1;
     private readonly Func<IReadOnlyList<string>> _folders;
     private readonly ILibraryDialogs _dialogs;
     private readonly Action<Action> _post;
@@ -125,6 +126,7 @@ public sealed class LibraryViewModel : ObservableObject
         CancelStemsCommand = new RelayCommand(() => CancelStemsRequested?.Invoke(this, SelectedRow!.Track), () => SelectedRow is not null);
         RemoveStemsCommand = new RelayCommand(() => _ = RemoveSelectedStemsAsync(), () => SelectedRow is not null && _library.Stems.Has(SelectedRow.Id));
         ImportFromP1Command = new RelayCommand(() => ImportFromP1Requested?.Invoke(this, EventArgs.Empty));
+        OpenPlaylistInP1Command = new RelayCommand(() => OpenPlaylistInP1(), () => SelectedNode?.Kind == LibraryNodeKind.Playlist && P1 is not null);
 
         _library.Tracks.Changed += (_, _) => _post(RefreshRows);
         _library.Playlists.Changed += (_, _) => _post(RebuildTree);
@@ -390,6 +392,23 @@ public sealed class LibraryViewModel : ObservableObject
     /// <summary>P1 から取り込む（W-03）</summary>
     public RelayCommand ImportFromP1Command { get; }
 
+    /// <summary>選んでいるプレイリストを P1 のプレイヤーで開く（L-05、v1.0）</summary>
+    public RelayCommand OpenPlaylistInP1Command { get; }
+
+    /// <summary>P1 を起動する部品（v1.0。null なら「P1 で開く」は押せない）</summary>
+    public Dj1.P1Link.Locating.P1Launcher? P1
+    {
+        get => _p1;
+        set
+        {
+            _p1 = value;
+            OpenPlaylistInP1Command.RaiseCanExecuteChanged();
+        }
+    }
+
+    /// <summary>「P1 で開く」で書き出す M3U8 を置くフォルダ（DJ1 のデータの中。毎回同じ名前で上書きする）</summary>
+    public string P1PlaylistFolder { get; set; } = Path.Combine(Path.GetTempPath(), "Music-Player-DJ1", "p1-playlists");
+
     /// <summary>フォルダを中身ごと消す処理（テストで失敗を起こすために差し替える）</summary>
     internal Action<string> DeleteFolder { get; set; } = folder => Directory.Delete(folder, recursive: true);
 
@@ -556,6 +575,41 @@ public sealed class LibraryViewModel : ObservableObject
         {
             MessageText = $"プレイリストを読み込めませんでした: {ex.Message}";
             return null;
+        }
+    }
+
+    /// <summary>
+    /// 選んでいるプレイリストを M3U8（UTF-8・絶対パス）に書き出し、P1 のプレイヤーで開く（L-05）。
+    /// </summary>
+    /// <returns>P1 を起動できたら true</returns>
+    public bool OpenPlaylistInP1()
+    {
+        if (SelectedNode is not { Kind: LibraryNodeKind.Playlist } node || P1 is null)
+        {
+            return false;
+        }
+
+        // プレイリストの節には必ず番号がある
+        int id = node.PlaylistId!.Value;
+        try
+        {
+            Directory.CreateDirectory(P1PlaylistFolder);
+            string name = Dj1.Engine.Recording.RecordingFiles.Sanitize(node.Name) ?? "プレイリスト";
+            string path = Path.Combine(P1PlaylistFolder, name + ".m3u8");
+            int count = _library.PlaylistFiles.Export(id, path);
+            if (!P1.Open(path, Dj1.P1Link.Locating.P1OpenTarget.Player))
+            {
+                MessageText = Dj1.P1Link.Locating.P1Launcher.NotFoundText;
+                return false;
+            }
+
+            MessageText = $"「{node.Name}」を P1 で開きました（{count} 曲）";
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            MessageText = $"P1 で開けませんでした: {ex.Message}";
+            return false;
         }
     }
 
@@ -885,6 +939,7 @@ public sealed class LibraryViewModel : ObservableObject
         RenameCommand.RaiseCanExecuteChanged();
         DeleteCommand.RaiseCanExecuteChanged();
         ExportPlaylistCommand.RaiseCanExecuteChanged();
+        OpenPlaylistInP1Command.RaiseCanExecuteChanged();
         AddToPlaylistCommand.RaiseCanExecuteChanged();
         RemoveFromPlaylistCommand.RaiseCanExecuteChanged();
         MoveUpCommand.RaiseCanExecuteChanged();

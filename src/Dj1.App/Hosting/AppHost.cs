@@ -12,6 +12,8 @@ using Dj1.Engine.Output;
 using Dj1.ViewModels;
 using Dj1.ViewModels.Analysis;
 using Dj1.ViewModels.P1;
+using Dj1.ViewModels.Recording;
+using Dj1.Engine.Recording;
 using Dj1.P1Link.Import;
 using Dj1.P1Link.Locating;
 using Dj1.P1Link.Stems;
@@ -119,6 +121,7 @@ public sealed class AppHost : IDisposable
             StartLibraryScan();
         }
 
+        StartRecording();
         _logger.Info($"起動しました（版 {_options.AppVersion}）");
         return Main;
     }
@@ -276,6 +279,7 @@ public sealed class AppHost : IDisposable
         }
 
         _disposed = true;
+        StopRecordingForExit();
         if (!_updateScheduled)
         {
             Updates.OnAppExit(restart: false);
@@ -287,6 +291,48 @@ public sealed class AppHost : IDisposable
         (StemSeparator as IDisposable)?.Dispose();
         Output.Dispose();
         _logger.Info("終了しました");
+    }
+
+    /// <summary>
+    /// ミックス録音（F-53）と「P1 で開く」（L-04・L-05）を組み立てる。保存先がなければ録音ボタンを出さない。
+    /// </summary>
+    private void StartRecording()
+    {
+        if (Main!.Library is not null && _options.P1Launcher is not null)
+        {
+            Main.Library.P1 = _options.P1Launcher;
+            if (_options.P1PlaylistFolder is not null)
+            {
+                Main.Library.P1PlaylistFolder = _options.P1PlaylistFolder;
+            }
+        }
+
+        if (_options.RecordingFolder is null)
+        {
+            return;
+        }
+
+        string folder = _options.RecordingFolder;
+        var recording = new MixRecordingViewModel(Engine.Mixer, Main.Decks, (f, name) => new MixRecorder(f, name), () => folder, _options.Time)
+        {
+            PickFolder = _options.PickRecordingFolder,
+            Confirm = _options.Dialogs.AskAsync,
+            P1 = _options.P1Launcher,
+        };
+        recording.Finished += async (_, save) => await _options.Dialogs.ShowRecordingSaveAsync(save);
+        recording.Problem += (_, text) => _logger.Warn(text);
+        Main.Recording = recording;
+    }
+
+    /// <summary>終了のときに録音中なら止めて既定の名前で保存する（録音を失わない）。</summary>
+    private void StopRecordingForExit()
+    {
+        // 保存できなかったときは仮の名前のファイルが保存先に残る（消さない）
+        string? saved = Main?.Recording?.StopForExit();
+        if (saved is not null)
+        {
+            _logger.Info($"終了のため録音を止めて保存しました: {saved}");
+        }
     }
 
     /// <summary>ライブラリのフォルダを裏で調べる（フォルダが未登録なら案内だけ）。失敗してもアプリは止めない。</summary>
