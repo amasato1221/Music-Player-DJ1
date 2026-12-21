@@ -567,3 +567,18 @@ public sealed class KeyCommandRouterTests : IDisposable
         Assert.Equal("Deck1.PlayPause", vm.Keys.Find(new KeyChord("Z")));
     }
 }
+
+/// <summary>ヘルプの「キー割り当て…」（キー割り当て テスト仕様書 3.5、T-K85）。</summary>
+public class HelpKeyBindingsTests
+{
+    [Fact]
+    public void T_K85_開く先があれば押せて呼ぶ_なければ押せない()
+    {
+        int opened = 0;
+        var vm = new HelpViewModel("1.0.0", "/logs", () => string.Empty, () => Task.CompletedTask) { OpenKeyBindings = () => opened++ };
+        Assert.True(vm.OpenKeyBindingsCommand.CanExecute(null));
+        vm.OpenKeyBindingsCommand.Execute(null);
+        Assert.Equal(1, opened);
+        Assert.False(new HelpViewModel("1.0.0", "/logs", () => string.Empty, () => Task.CompletedTask).OpenKeyBindingsCommand.CanExecute(null));
+    }
+}

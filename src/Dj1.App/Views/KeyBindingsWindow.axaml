@@ -1,0 +1,75 @@
+<!--
+  キー割り当て（W-10、F-08）。中身は P1 の ShortcutSettingsViewModel（P1 のキー割り当て画面と同じ操作。DJ1 は MIDI を使わないので MIDI の欄はない）。
+  一覧で操作を選び「キーを登録」を押してから割り当てるキーを押す。ほかの操作と重なれば「付け替える」「やめる」を聞く。
+  横スクロールは使わない（行は WrapPanel で折り返し、一覧は列幅を割合で決める）。
+-->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MusicSoftware.Core.ViewModels"
+        x:Class="Dj1.App.Views.KeyBindingsWindow"
+        x:DataType="vm:ShortcutSettingsViewModel"
+        Title="キー割り当て"
+        Width="720" Height="620" MinWidth="560" MinHeight="460"
+        WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="16">
+    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <TextBlock Text="検索" VerticalAlignment="Center" Margin="0,0,6,0" />
+      <TextBox x:Name="SearchBox" Width="240" Text="{Binding SearchText}" AutomationProperties.Name="操作を探す"
+               ToolTip.Tip="操作の名前（「デッキ 1」など）・キーで探せます" />
+    </WrapPanel>
+
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+      <Button x:Name="ResetAllButton" Content="すべて初期値に戻す" Command="{Binding ResetAllCommand}" DockPanel.Dock="Left" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button x:Name="OkButton" Content="OK" IsDefault="True" MinWidth="80" />
+        <Button x:Name="CancelButton" Content="キャンセル" IsCancel="True" MinWidth="80" />
+      </StackPanel>
+    </DockPanel>
+
+    <Border DockPanel.Dock="Bottom" Classes="panel" Margin="0,8,0,0" Padding="10">
+      <StackPanel Spacing="4">
+        <TextBlock x:Name="SelectionHintText" Text="{Binding SelectionHint}" Classes="dim" IsVisible="{Binding !HasSelection}" />
+        <StackPanel IsVisible="{Binding HasSelection}" Spacing="4">
+          <TextBlock x:Name="SelectedNameText" Text="{Binding SelectedRow.Name, FallbackValue=''}" FontWeight="Bold" TextWrapping="Wrap" />
+          <WrapPanel>
+            <TextBlock Text="キー：" VerticalAlignment="Center" />
+            <TextBlock x:Name="SelectedKeyText" Text="{Binding SelectedRow.KeyText, FallbackValue=''}" VerticalAlignment="Center" MinWidth="160" Margin="0,0,8,0" TextWrapping="Wrap" />
+            <Button x:Name="CaptureButton" Content="キーを登録" Command="{Binding CaptureKeyCommand}" Margin="0,2,4,2" ToolTip.Tip="今のキーを置き換えます" />
+            <Button x:Name="AddButton" Content="キーを追加" Command="{Binding AddKeyCommand}" Margin="0,2,4,2" ToolTip.Tip="今のキーに加えます" />
+            <Button x:Name="ClearButton" Content="キーなし" Command="{Binding ClearKeysCommand}" Margin="0,2,4,2" />
+          </WrapPanel>
+          <WrapPanel>
+            <Button x:Name="ResetRowButton" Content="この操作を初期値に戻す" Command="{Binding ResetRowCommand}" Margin="0,2,4,2" />
+            <Button x:Name="CancelInputButton" Content="待つのをやめる" Command="{Binding CancelInputCommand}" Margin="0,2,4,2" />
+          </WrapPanel>
+        </StackPanel>
+        <TextBlock x:Name="MessageText" Text="{Binding Message}" TextWrapping="Wrap" FontWeight="Bold" />
+        <WrapPanel IsVisible="{Binding HasPendingConflict}">
+          <Button x:Name="ConfirmButton" Content="付け替える" Command="{Binding ConfirmConflictCommand}" Margin="0,2,4,2" />
+          <Button x:Name="CancelConflictButton" Content="やめる" Command="{Binding CancelConflictCommand}" Margin="0,2,4,2" />
+        </WrapPanel>
+        <TextBlock x:Name="NoteText" Classes="dim" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="2*,*,44" Margin="8,0,8,4">
+        <TextBlock Classes="dim" Text="操作" />
+        <TextBlock Classes="dim" Grid.Column="1" Text="キー" />
+        <TextBlock Classes="dim" Grid.Column="2" Text="変更" />
+      </Grid>
+      <ListBox x:Name="RowList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Single"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="操作の一覧">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ShortcutRowViewModel">
+            <Grid ColumnDefinitions="2*,*,44">
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="1" Text="{Binding KeyText}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="2" Text="{Binding ChangedMark}" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+  </DockPanel>
+</Window>

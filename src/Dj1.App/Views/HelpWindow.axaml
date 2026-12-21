@@ -1,5 +1,6 @@
 <!--
   ヘルプ（W-09 バージョン情報と、利用上の注意の読み返し）。更新の状態の確認と「今すぐ確認」もここで行う。
+  「キー割り当て…」はヘルプを閉じてからキー割り当て（W-10）を開く。
 -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -30,6 +31,10 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </ScrollViewer>
-    <Button Grid.Row="5" x:Name="CloseButton" Content="閉じる" HorizontalAlignment="Right" IsDefault="True" IsCancel="True" />
+    <DockPanel Grid.Row="5">
+      <Button x:Name="KeyBindingsButton" Content="キー割り当て…" Command="{Binding OpenKeyBindingsCommand}" DockPanel.Dock="Left"
+              ToolTip.Tip="キーボードのキーを操作に割り当てます（W-10）" />
+      <Button x:Name="CloseButton" Content="閉じる" HorizontalAlignment="Right" IsDefault="True" IsCancel="True" />
+    </DockPanel>
   </Grid>
 </Window>

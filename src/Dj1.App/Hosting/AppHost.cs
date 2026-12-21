@@ -20,7 +20,9 @@ using Dj1.P1Link.Stems;
 using MusicSoftware.Audio.Separation;
 using MusicSoftware.Core.Diagnostics;
 using MusicSoftware.Core.Logging;
+using MusicSoftware.Core.Services;
 using MusicSoftware.Core.Update;
+using ShortcutSettingsViewModel = MusicSoftware.Core.ViewModels.ShortcutSettingsViewModel;
 
 namespace Dj1.App.Hosting;
 
@@ -99,6 +101,7 @@ public sealed class AppHost : IDisposable
         Main.SetAppVersion(_options.AppVersion);
         Main.SettingsRequested += async (_, _) => await OpenSettingsAsync();
         Main.HelpRequested += async (_, _) => await OpenHelpAsync();
+        Main.KeyBindingsRequested += async (_, _) => await OpenKeyBindingsAsync();
         Main.RestartToUpdateRequested += (_, _) => RestartToUpdate();
         ApplyOutput(_settings.Audio);
         if (_options.Library is not null && _options.LibraryDialogs is not null)
@@ -246,8 +249,33 @@ public sealed class AppHost : IDisposable
             _options.AppVersion,
             _options.LogFolder,
             () => Updates.StatusText.Length > 0 ? Updates.StatusText : NotCheckedText,
-            () => CheckForUpdateAsync(manual: true));
+            () => CheckForUpdateAsync(manual: true))
+        {
+            OpenKeyBindings = () => Main?.OpenKeyBindingsCommand.Execute(null),
+        };
         return _options.Dialogs.ShowHelpAsync(vm);
+    }
+
+    /// <summary>
+    /// キー割り当て（W-10）を出し、OK なら入れ替えて保存する。画面の中身は P1 の <see cref="ShortcutSettingsViewModel"/>（MIDI は使わない）。
+    /// </summary>
+    /// <returns>OK で入れ替えたら true</returns>
+    public async Task<bool> OpenKeyBindingsAsync()
+    {
+        if (Main is not { } main)
+        {
+            return false;
+        }
+
+        var vm = new ShortcutSettingsViewModel(main.Keys.Bindings, null, new PostDispatcher(_options.Post));
+        if (!await _options.Dialogs.ShowKeyBindingsAsync(vm))
+        {
+            return false;
+        }
+
+        main.ApplyKeyBindings(vm.Bindings);
+        _logger.Info("キーの割り当てを変えました");
+        return true;
     }
 
     /// <summary>
@@ -541,5 +569,17 @@ public sealed class AppHost : IDisposable
             _logger.Error("出力装置の一覧を取れませんでした", ex);
             return [];
         }
+    }
+
+    /// <summary>画面のスレッドへ渡す処理（キー割り当ての画面は MIDI を使わないので、実際には呼ばれない）。</summary>
+    private sealed class PostDispatcher(Action<Action> post) : IUiDispatcher
+    {
+        /// <inheritdoc />
+        [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage(Justification = "MIDI の登録だけが使う。DJ1 は MIDI を使わない")]
+        public void Post(Action action) => post(action);
+
+        /// <inheritdoc />
+        [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage(Justification = "MIDI の登録だけが使う。DJ1 は MIDI を使わない")]
+        public bool CheckAccess() => true;
     }
 }

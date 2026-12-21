@@ -135,6 +135,16 @@ public sealed class FakeDialogs : IAppDialogs
         Shown.Add("recordingsave");
         return RecordingSave(viewModel);
     }
+
+    /// <summary>キー割り当ての窓の受け答え（既定はキャンセル）</summary>
+    public Func<MusicSoftware.Core.ViewModels.ShortcutSettingsViewModel, Task<bool>> KeyBindings { get; set; } = _ => Task.FromResult(false);
+
+    /// <inheritdoc />
+    public Task<bool> ShowKeyBindingsAsync(MusicSoftware.Core.ViewModels.ShortcutSettingsViewModel viewModel)
+    {
+        Shown.Add("keybindings");
+        return KeyBindings(viewModel);
+    }
 }
 
 /// <summary>送った報告を覚える窓口。</summary>

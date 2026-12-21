@@ -42,4 +42,7 @@ public sealed class AvaloniaAppDialogs : IAppDialogs
 
     /// <inheritdoc />
     public Task ShowRecordingSaveAsync(Dj1.ViewModels.Recording.RecordingSaveViewModel viewModel) => RecordingSaveWindow.ShowAsync(_owner, viewModel);
+
+    /// <inheritdoc />
+    public Task<bool> ShowKeyBindingsAsync(MusicSoftware.Core.ViewModels.ShortcutSettingsViewModel viewModel) => KeyBindingsWindow.ShowAsync(_owner, viewModel);
 }
