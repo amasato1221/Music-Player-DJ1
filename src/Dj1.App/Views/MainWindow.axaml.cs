@@ -7,6 +7,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dj1.ViewModels;
+using MusicSoftware.Core.Modes;
 using MusicSoftware.Shared.Avalonia.Input;
 
 namespace Dj1.App.Views;
@@ -16,14 +17,19 @@ public sealed partial class MainWindow : Window, IAudioFilePicker
 {
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _meters = new() { Interval = TimeSpan.FromSeconds(1.0 / 60) };
+    private readonly KeyRepeatTracker _keyRepeat = new();
 
     /// <summary>作成する。</summary>
     public MainWindow()
     {
         InitializeComponent();
 
-        // Tab は画面の部品の移動より先に受け取り、2/4 デッキの切替にする（F-01）
+        // キーは画面の部品より先に受け取り、割り当てたコマンドにする（Tab の 2/4 デッキの切替も、F-01・F-08）
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, OnPreviewKeyUp, RoutingStrategies.Tunnel);
+
+        // 裏に回ると離したことが届かないので、押している間の操作（CUE）を離したことにする
+        Deactivated += (_, _) => OnDeactivatedKeys();
         _clock.Tick += (_, _) => OnClockTick();
         _meters.Tick += (_, _) => OnMeterTick();
 
@@ -136,37 +142,40 @@ public sealed partial class MainWindow : Window, IAudioFilePicker
     internal void OnClockTick() => (DataContext as MainViewModel)?.Tick();
 
     /// <summary>
-    /// キー操作（Tab で 2/4 デッキ、Ctrl+, または ⌘+, で設定、F1 でヘルプ、
-    /// Ctrl+Z（⌘+Z）でライブラリの編集を元に戻す、Ctrl+Y・Ctrl+Shift+Z（⌘+Shift+Z）でやり直す。文字の入力欄にいるときは欄の Ctrl+Z を優先する）。
+    /// キーを押した。割り当て（<see cref="MainViewModel.Keys"/>）のコマンドにする。Ctrl と ⌘（Meta）はどちらも Ctrl として扱う。
+    /// 文字の入力欄にいるときは、Ctrl・Alt の付かないキーと元に戻す・やり直すを欄に任せる。
     /// </summary>
-    internal void OnPreviewKeyDown(object? sender, KeyEventArgs e)
+    internal void OnPreviewKeyDown(object? sender, KeyEventArgs e) => e.Handled |= RouteKey(e, isDown: true);
+
+    /// <summary>キーを離した（CUE を離す）。</summary>
+    internal void OnPreviewKeyUp(object? sender, KeyEventArgs e) => e.Handled |= RouteKey(e, isDown: false);
+
+    /// <summary>ウィンドウが裏に回った。押している間の操作を離したことにし、繰り返しの見分けも初めに戻す。</summary>
+    internal void OnDeactivatedKeys()
     {
-        if (DataContext is not MainViewModel vm)
+        _keyRepeat.Reset();
+        (DataContext as MainViewModel)?.Keys.ReleaseAll();
+    }
+
+    private bool RouteKey(KeyEventArgs e, bool isDown)
+    {
+        bool isRepeat = false;
+        if (isDown)
         {
-            return;
+            isRepeat = _keyRepeat.OnDown(e.Key);
+        }
+        else
+        {
+            _keyRepeat.OnUp(e.Key);
         }
 
-        bool command = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
-        if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.None)
+        if (DataContext is not MainViewModel vm)
         {
-            vm.ToggleDeckCountCommand.Execute(null);
-            e.Handled = true;
+            return false;
         }
-        else if (e.Key == Key.OemComma && command)
-        {
-            vm.OpenSettingsCommand.Execute(null);
-            e.Handled = true;
-        }
-        else if (e.Key == Key.F1)
-        {
-            vm.OpenHelpCommand.Execute(null);
-            e.Handled = true;
-        }
-        else if (command && (e.Key is Key.Z or Key.Y) && vm.Library is { } library && !IsTyping(e.Source))
-        {
-            bool redo = e.Key == Key.Y || e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-            _ = redo ? library.Redo() : library.Undo();
-            e.Handled = true;
-        }
+
+        bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+        var input = new KeyInput(KeyMapping.KeyName(e.Key), isDown, isRepeat, ctrl, e.KeyModifiers.HasFlag(KeyModifiers.Shift), e.KeyModifiers.HasFlag(KeyModifiers.Alt));
+        return vm.HandleKey(input, IsTyping(e.Source));
     }
 }

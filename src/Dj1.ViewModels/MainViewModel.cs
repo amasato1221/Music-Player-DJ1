@@ -5,7 +5,11 @@ using Dj1.Engine.Decks;
 using Dj1.Engine.Mixing;
 using Dj1.ViewModels.Library;
 using Dj1.ViewModels.Recording;
+using Dj1.ViewModels.Shortcuts;
 using MusicSoftware.Audio.Platform;
+using MusicSoftware.Core.Modes;
+using MusicSoftware.Core.Platform;
+using MusicSoftware.Core.Shortcuts;
 using MusicSoftware.Core.Update;
 using MusicSoftware.Core.ViewModels;
 
@@ -82,7 +86,39 @@ public sealed class MainViewModel : ObservableObject
         OpenHelpCommand = new RelayCommand(() => HelpRequested?.Invoke(this, EventArgs.Empty));
         RestartToUpdateCommand = new RelayCommand(() => RestartToUpdateRequested?.Invoke(this, EventArgs.Empty), () => CanRestartToUpdate);
         DismissNoticeCommand = new RelayCommand(() => NoticeText = null);
+        OpenKeyBindingsCommand = new RelayCommand(() => KeyBindingsRequested?.Invoke(this, EventArgs.Empty));
+
+        // キー割り当て（F-08）。読めない保存値は無視して初期値のままにする
+        var bindings = new ShortcutBindings(Dj1Shortcuts.Create(OsInfo.Current));
+        bindings.Load(settings.Keys.Bindings, null);
+        Keys = new KeyCommandRouter(this, bindings);
         Tick();
+    }
+
+    /// <summary>キー割り当ての画面（W-10）を開くよう求められたときに発生する。</summary>
+    public event EventHandler? KeyBindingsRequested;
+
+    /// <summary>キーの割り当てと、押したキーの受け口（F-08）</summary>
+    public KeyCommandRouter Keys { get; }
+
+    /// <summary>キー割り当てを開く</summary>
+    public RelayCommand OpenKeyBindingsCommand { get; }
+
+    /// <summary>キーの入力を受ける（画面のキー入力から呼ぶ）。</summary>
+    /// <param name="key">キー（Mac の ⌘ は Ctrl）</param>
+    /// <param name="typing">文字の入力欄にいるか</param>
+    /// <returns>受け取ったなら true</returns>
+    public bool HandleKey(KeyInput key, bool typing) => Keys.Handle(key, typing);
+
+    /// <summary>
+    /// キーの割り当てを入れ替えて設定に保存する（キー割り当ての画面の OK）。初期値から変えたキーだけを保存する。
+    /// </summary>
+    /// <param name="bindings">新しい割り当て</param>
+    public void ApplyKeyBindings(ShortcutBindings bindings)
+    {
+        Keys.SetBindings(bindings);
+        _settings.Keys.Bindings = bindings.ExportKeys();
+        _save(_settings);
     }
 
     /// <summary>設定画面を開くよう求められたときに発生する。</summary>

@@ -121,6 +121,19 @@ public sealed class Dj1Settings
 
     /// <summary>全体（更新・不具合の送信・利用上の注意）</summary>
     public GeneralSettings General { get; set; } = new();
+
+    /// <summary>キー割り当て（v1.0）</summary>
+    public KeySettings Keys { get; set; } = new();
+}
+
+/// <summary>キー割り当ての設定（"keys" 節、F-08・v1.0）。</summary>
+public sealed class KeySettings
+{
+    /// <summary>
+    /// 初期値から変えたキーだけ（コマンド ID → "Ctrl+Z|Ctrl+Y"。空文字は「なし」）。
+    /// 知らないコマンド ID の値も消さずに持ち回る（P1 の ShortcutBindings と同じ形）。
+    /// </summary>
+    public Dictionary<string, string> Bindings { get; set; } = [];
 }
 
 /// <summary>全体の設定（"general" 節。更新・不具合の送信・利用上の注意の同意）。</summary>
