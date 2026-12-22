@@ -28,7 +28,16 @@ public sealed class HelpViewModel : ObservableObject
         LogFolderText = $"ログの場所: {logFolder}";
         _updateStatus = _readUpdateStatus();
         CheckForUpdateCommand = new RelayCommand(() => _ = CheckForUpdateAsync());
+        OpenKeyBindingsCommand = new RelayCommand(() => OpenKeyBindings!(), () => OpenKeyBindings is not null);
     }
+
+    /// <summary>
+    /// キー割り当て（W-10）を開く処理（null なら「キー割り当て…」を押せない）。ヘルプの窓は閉じてから呼ぶ（画面が受け持つ）。
+    /// </summary>
+    public Action? OpenKeyBindings { get; init; }
+
+    /// <summary>キー割り当てを開く</summary>
+    public RelayCommand OpenKeyBindingsCommand { get; }
 
     /// <summary>版数の表示</summary>
     public string VersionText { get; }

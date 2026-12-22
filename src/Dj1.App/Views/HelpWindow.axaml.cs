@@ -11,6 +11,9 @@ public sealed partial class HelpWindow : Window
     {
         InitializeComponent();
         CloseButton.Click += (_, _) => Close();
+
+        // キー割り当ては、ヘルプを閉じてから開く（2 つの窓を重ねない。Click はボタンのコマンドより先に届く）
+        KeyBindingsButton.Click += (_, _) => Close();
     }
 
     /// <summary>ヘルプを出し、閉じるまで待つ。</summary>

@@ -30,4 +30,7 @@ public interface IAppDialogs
 
     /// <summary>録音の保存の窓（W-05）を出す。閉じたら終わる（×で閉じたら今の名前で保存される）。</summary>
     Task ShowRecordingSaveAsync(Dj1.ViewModels.Recording.RecordingSaveViewModel viewModel);
+
+    /// <summary>キー割り当ての窓（W-10）を出す。OK なら true（編集した割り当ては <c>viewModel.Bindings</c>）。</summary>
+    Task<bool> ShowKeyBindingsAsync(MusicSoftware.Core.ViewModels.ShortcutSettingsViewModel viewModel);
 }
