@@ -25,6 +25,9 @@ public sealed class Dj1SettingsService
     /// <summary>全体の節の名前</summary>
     public const string GeneralSection = "general";
 
+    /// <summary>キー割り当ての節の名前</summary>
+    public const string KeysSection = "keys";
+
     private readonly ISettingsStore _store;
 
     /// <summary>作成する。</summary>
@@ -43,6 +46,7 @@ public sealed class Dj1SettingsService
         Library = _store.Load<LibrarySettings>(LibrarySection),
         Analysis = _store.Load<AnalysisSettings>(AnalysisSection),
         General = _store.Load<GeneralSettings>(GeneralSection),
+        Keys = _store.Load<KeySettings>(KeysSection),
     });
 
     /// <summary>保存する（範囲外の値は直してから保存する）。</summary>
@@ -56,6 +60,7 @@ public sealed class Dj1SettingsService
         _store.Save(LibrarySection, s.Library);
         _store.Save(AnalysisSection, s.Analysis);
         _store.Save(GeneralSection, s.General);
+        _store.Save(KeysSection, s.Keys);
         _store.Flush();
     }
 }

@@ -39,6 +39,7 @@ public static class SettingsRules
         s.Analysis ??= new AnalysisSettings();
         s.Library ??= new LibrarySettings();
         s.General ??= new GeneralSettings();
+        s.Keys ??= new KeySettings();
 
         s.Audio.BufferMs = Math.Clamp(s.Audio.BufferMs, MinBufferMs, MaxBufferMs);
         if (!Enum.IsDefined(s.Audio.OutputMode))
@@ -97,7 +98,29 @@ public static class SettingsRules
         // 同意した版は 0 以上（負の値は「まだ同意していない」）
         s.General.AcceptedNoticeVersion = Math.Max(0, s.General.AcceptedNoticeVersion);
 
+        s.Keys.Bindings = NormalizeBindings(s.Keys.Bindings);
+
         return s;
+    }
+
+    /// <summary>
+    /// キー割り当ての保存値を直す（null は空、コマンド ID が空欄の組は除き、値の null は「なし」＝空文字にする）。
+    /// キーの書き方が読めるかは読み込む側（P1 の ShortcutBindings.Load）が調べる。
+    /// </summary>
+    /// <param name="bindings">コマンド ID → キー</param>
+    public static Dictionary<string, string> NormalizeBindings(Dictionary<string, string>? bindings)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (KeyValuePair<string, string> pair in bindings ?? [])
+        {
+            if (!string.IsNullOrWhiteSpace(pair.Key))
+            {
+                // 設定ファイルを手で書き換えて null にした値は「なし」とみなす
+                result[pair.Key] = (string?)pair.Value ?? string.Empty;
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
