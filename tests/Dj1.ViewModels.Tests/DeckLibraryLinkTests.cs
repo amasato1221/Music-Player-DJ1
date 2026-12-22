@@ -126,4 +126,84 @@ public sealed class DeckLibraryLinkTests : IDisposable
         Assert.Equal(0, Count(decoded[3]));
         Assert.Null(main.Library);
     }
+
+    /// <summary>デッキに曲を載せ、載るまで画面の更新を回す。</summary>
+    private static async Task LoadAsync(MainViewModel main, DeckPlayer deck, int index, string path)
+    {
+        await main.Decks[index].LoadFileAsync(path);
+        for (int i = 0; i < 1000 && main.Decks[index].TrackPath != path; i++)
+        {
+            deck.Read(new float[96]);
+            main.RefreshDecks();
+            await Task.Delay(5);
+        }
+
+        Assert.Equal(path, main.Decks[index].TrackPath);
+    }
+
+    private int HistoryCount() => _lib.History.ForDay(new DateOnly(2026, 12, 16)).Count;
+
+    [Fact]
+    public async Task 再生し始めた曲を曲ごとに1回だけ履歴に残す_CUEの試聴とライブラリにない曲は残さない()
+    {
+        LibraryTrack a = AddTrack("a");
+        LibraryTrack b = AddTrack("b");
+        var (main, decks, _) = NewMain();
+        var vm = NewVm();
+        var started = new List<int>();
+
+        // 押した操作は音を読んだときに効くので、読んでから画面を更新する
+        void Step(int index)
+        {
+            decks[index].Read(new float[96]);
+            main.RefreshDecks();
+        }
+
+        main.Deck2.TrackStarted += (_, _) => started.Add(2);
+
+        // ライブラリをつなぐ前は残さない（落ちない）
+        await LoadAsync(main, decks[1], 1, a.Path);
+        main.Deck2.PlayPauseCommand.Execute(null);
+        Step(1);
+        Assert.Equal([2], started);
+        Assert.Equal(0, HistoryCount());
+        main.Deck2.PlayPauseCommand.Execute(null);
+        Step(1);
+
+        main.Library = vm;
+        await LoadAsync(main, decks[1], 1, b.Path);
+
+        // 止めたまま CUE を押している間（試聴）は数えない
+        main.Deck2.CueDownCommand.Execute(null);
+        Step(1);
+        Assert.True(main.Deck2.IsCuePreview);
+        main.Deck2.CueUpCommand.Execute(null);
+        Step(1);
+        Assert.Equal(0, HistoryCount());
+
+        // 再生し始めたら 1 回。止めてもう一度再生しても増えない
+        main.Deck2.PlayPauseCommand.Execute(null);
+        Step(1);
+        main.Deck2.PlayPauseCommand.Execute(null);
+        Step(1);
+        main.Deck2.PlayPauseCommand.Execute(null);
+        Step(1);
+        HistoryEntry entry = Assert.Single(_lib.History.ForDay(new DateOnly(2026, 12, 16)));
+        Assert.Equal(b.Id, entry.TrackId);
+        Assert.Equal(2, entry.Deck);
+        Assert.Equal([2, 2], started);
+        main.Deck2.PlayPauseCommand.Execute(null);
+        Step(1);
+
+        // ライブラリにない曲は残さない
+        string other = Path.Combine(_dir, "other.mp3");
+        File.WriteAllText(other, "x");
+        await LoadAsync(main, decks[0], 0, other);
+        main.Deck1.PlayPauseCommand.Execute(null);
+        Step(0);
+        Assert.Equal(1, HistoryCount());
+        Assert.False(vm.RecordPlayed(other, 1));
+        Assert.True(vm.RecordPlayed(a.Path, 3));
+        Assert.Equal(2, HistoryCount());
+    }
 }

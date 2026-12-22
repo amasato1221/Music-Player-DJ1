@@ -55,6 +55,7 @@ public sealed class DeckSlotViewModel : ObservableObject
     private bool _isVisible;
     private DeckState _state;
     private TrackAudio? _shownTrack;
+    private bool _startedThisTrack;
     private string _trackTitle = NoTrackText;
     private string _artist = string.Empty;
     private string? _pendingTitle;
@@ -267,6 +268,11 @@ public sealed class DeckSlotViewModel : ObservableObject
 
     /// <summary>曲が替わった（載せた・下ろした。解析とのつなぎが結果を探す）</summary>
     public event EventHandler? TrackChanged;
+
+    /// <summary>
+    /// 載せた曲を初めて再生し始めた（曲ごとに 1 回。CUE を押している間の試聴は数えない）。再生の履歴に残すのに使う（F-46）。
+    /// </summary>
+    public event EventHandler? TrackStarted;
 
     /// <summary>載っている曲のファイル（曲が無ければ null）</summary>
     public string? TrackPath
@@ -751,7 +757,15 @@ public sealed class DeckSlotViewModel : ObservableObject
                 part.IsAvailable = track?.Stems?.HasPart(part.Index) ?? false;
             }
 
+            _startedThisTrack = false;
             TrackChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        // 再生中なら曲は載っている（DeckPlayer は曲が無いと再生しない）
+        if (State == DeckState.Playing && !_startedThisTrack)
+        {
+            _startedThisTrack = true;
+            TrackStarted?.Invoke(this, EventArgs.Empty);
         }
 
         if (State == DeckState.Loading)

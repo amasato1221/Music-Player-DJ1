@@ -52,6 +52,12 @@ public sealed class MainViewModel : ObservableObject
         }
 
         Decks = [.. decks.Select(d => new DeckSlotViewModel(d, settings.Deck, time, () => FilePicker))];
+        foreach (DeckSlotViewModel deck in Decks)
+        {
+            // 再生し始めた曲をライブラリの履歴に残す（F-46。ライブラリにない曲は残さない）
+            deck.TrackStarted += (_, _) => _library?.RecordPlayed(deck.TrackPath!, deck.Number);
+        }
+
         mixer ??= new DjMixer();
         Mixer = new MixerViewModel(mixer);
         Sync = new TempoSync(Decks, mixer);

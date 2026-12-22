@@ -151,6 +151,24 @@ public sealed class LibraryViewModel : ObservableObject
     /// <summary>曲を試聴するよう求められたとき（ヘッドホンに流す。デッキ側がつなぐ）</summary>
     public event EventHandler<LibraryTrack>? PreviewRequested;
 
+    /// <summary>
+    /// デッキで曲を再生し始めたことを履歴（「履歴」の日ごとの一覧）に残す（F-46）。ライブラリにない曲は残さない。
+    /// 履歴が増えると左の一覧を作り直す。
+    /// </summary>
+    /// <param name="path">曲のファイル</param>
+    /// <param name="deck">デッキの番号（1〜4）</param>
+    /// <returns>残したなら true</returns>
+    public bool RecordPlayed(string path, int deck)
+    {
+        if (_library.Tracks.FindByPath(path) is not { } track)
+        {
+            return false;
+        }
+
+        _library.History.Record(track.Id, deck);
+        return true;
+    }
+
     /// <summary>曲を解析し直すよう求められたとき（右クリックの「解析し直す」。解析とのつなぎ LibraryAnalysisLink が受ける）</summary>
     public event EventHandler<LibraryTrack>? ReanalyzeRequested;
 
