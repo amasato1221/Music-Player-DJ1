@@ -103,8 +103,10 @@ public sealed class P1Launcher
             return true;
         }
 
-        // Mac: 実行ファイルから 3 つ上（…/Music Software P1.app）を open -a で開く
-        string bundle = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(executable)))!;
+        // Mac: 実行ファイルの「…/Music Software P1.app/Contents/MacOS/実行ファイル」から .app までを open -a で開く。
+        // 探す場所は Path.Combine で作っているので、同じ形の後ろを外す（GetDirectoryName は Windows で区切りを変えてしまう）
+        string suffix = Path.Combine(MacAppName, "Contents", "MacOS", MacExecutable);
+        string bundle = executable[..(executable.Length - suffix.Length)] + MacAppName;
         List<string> args = ["-a", bundle, path];
         if (target == P1OpenTarget.Recorder)
         {
