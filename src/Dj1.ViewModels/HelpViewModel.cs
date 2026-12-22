@@ -29,7 +29,14 @@ public sealed class HelpViewModel : ObservableObject
         _updateStatus = _readUpdateStatus();
         CheckForUpdateCommand = new RelayCommand(() => _ = CheckForUpdateAsync());
         OpenKeyBindingsCommand = new RelayCommand(() => OpenKeyBindings!(), () => OpenKeyBindings is not null);
+        OpenManualCommand = new RelayCommand(() => OpenManual!(), () => OpenManual is not null);
     }
+
+    /// <summary>説明書（PDF）を開く処理（null なら「説明書（PDF）」を押せない。v1.0）。</summary>
+    public Action? OpenManual { get; init; }
+
+    /// <summary>説明書（PDF）を開く</summary>
+    public RelayCommand OpenManualCommand { get; }
 
     /// <summary>
     /// キー割り当て（W-10）を開く処理（null なら「キー割り当て…」を押せない）。ヘルプの窓は閉じてから呼ぶ（画面が受け持つ）。

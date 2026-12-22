@@ -132,6 +132,7 @@ public sealed class App : Application
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 StartProcess),
             P1PlaylistFolder = Path.Combine(paths.LocalData, "p1-playlists"),
+            OpenFile = path => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true })?.Dispose(),
         });
         window.DataContext = _host.Start();
         window.Opened += async (_, _) => await _host.RunStartupAsync();

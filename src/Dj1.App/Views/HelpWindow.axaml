@@ -32,6 +32,8 @@
       </ItemsControl>
     </ScrollViewer>
     <DockPanel Grid.Row="5">
+      <Button x:Name="ManualButton" Content="説明書（PDF）" Command="{Binding OpenManualCommand}" DockPanel.Dock="Left" Margin="0,0,8,0"
+              ToolTip.Tip="はじめて使う方向けの説明書を開きます" />
       <Button x:Name="KeyBindingsButton" Content="キー割り当て…" Command="{Binding OpenKeyBindingsCommand}" DockPanel.Dock="Left"
               ToolTip.Tip="キーボードのキーを操作に割り当てます（W-10）" />
       <Button x:Name="CloseButton" Content="閉じる" HorizontalAlignment="Right" IsDefault="True" IsCancel="True" />

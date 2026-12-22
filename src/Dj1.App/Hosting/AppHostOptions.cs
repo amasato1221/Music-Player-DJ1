@@ -108,4 +108,13 @@ public sealed class AppHostOptions
 
     /// <summary>「P1 で開く」で書き出すプレイリストの置き場所（null なら一時フォルダ）</summary>
     public string? P1PlaylistFolder { get; init; }
+
+    /// <summary>アプリのフォルダ（説明書の PDF＝Manual/UserManual.pdf を探す。v1.0）</summary>
+    public string AppDirectory { get; init; } = AppContext.BaseDirectory;
+
+    /// <summary>ファイルを OS の既定のアプリで開く処理（説明書の PDF。null ならヘルプの「説明書（PDF）」を押せない）</summary>
+    public Action<string>? OpenFile { get; init; }
+
+    /// <summary>ファイルがあるか（説明書の PDF。テストで差し替える）</summary>
+    public Func<string, bool> FileExists { get; init; } = File.Exists;
 }
