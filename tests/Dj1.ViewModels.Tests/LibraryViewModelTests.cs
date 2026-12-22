@@ -560,6 +560,80 @@ public sealed class LibraryViewModelTests : IDisposable
     }
 
     [Fact]
+    public void T_R97_プレイリストをP1のプレイヤーで開く()
+    {
+        // 判定: プレイリストを選んでいる × P1 の部品がある（録音 テスト仕様書 4.10）
+        var a = AddTrack("a");
+        Playlist p = _lib.Playlists.CreatePlaylist("金曜/夜");
+        _lib.Playlists.AddTracks(p.Id, [a.Id]);
+        var started = new List<IReadOnlyList<string>>();
+        bool exists = true;
+        var launcher = new Dj1.P1Link.Locating.P1Launcher(true, "/l", "/h", (_, args) => started.Add(args), _ => exists);
+        var vm = NewVm();
+        vm.P1PlaylistFolder = Path.Combine(_dir, "p1");
+        Assert.False(vm.OpenPlaylistInP1Command.CanExecute(null));   // 選んでいない・部品なし
+        Assert.False(vm.OpenPlaylistInP1());
+        vm.SelectedNode = vm.PlaylistsNode.Children[0];
+        Assert.False(vm.OpenPlaylistInP1Command.CanExecute(null));   // 部品なし
+        Assert.False(vm.OpenPlaylistInP1());
+        vm.P1 = launcher;
+        Assert.Same(launcher, vm.P1);
+        Assert.True(vm.OpenPlaylistInP1Command.CanExecute(null));
+        vm.OpenPlaylistInP1Command.Execute(null);
+        string m3u = Path.Combine(_dir, "p1", "金曜_夜.m3u8");
+        Assert.Equal([[m3u]], started);
+        Assert.Contains(a.Path, File.ReadAllText(m3u));
+        Assert.Equal("「金曜/夜」を P1 で開きました（1 曲）", vm.MessageText);
+
+        exists = false;
+        Assert.False(vm.OpenPlaylistInP1());
+        Assert.Equal(Dj1.P1Link.Locating.P1Launcher.NotFoundText, vm.MessageText);
+
+        vm.SelectedNode = vm.AllTracksNode;
+        Assert.False(vm.OpenPlaylistInP1Command.CanExecute(null));   // プレイリスト以外
+        Assert.False(vm.OpenPlaylistInP1());
+        vm.SelectedNode = null;
+        Assert.False(vm.OpenPlaylistInP1Command.CanExecute(null));
+        Assert.False(vm.OpenPlaylistInP1());
+        Assert.StartsWith(Path.Combine(Path.GetTempPath(), "Music-Player-DJ1"), NewVm().P1PlaylistFolder, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("io")]
+    [InlineData("auth")]
+    [InlineData("win32")]
+    [InlineData("invalid")]
+    public void T_R98_P1で開けなければ理由を出す(string kind)
+    {
+        Exception error = kind switch
+        {
+            "io" => new IOException("失敗"),
+            "auth" => new UnauthorizedAccessException("失敗"),
+            "win32" => new System.ComponentModel.Win32Exception(2, "失敗"),
+            _ => new InvalidOperationException("失敗"),
+        };
+        _lib.Playlists.CreatePlaylist("金曜");
+        var vm = NewVm();
+        vm.P1PlaylistFolder = Path.Combine(_dir, "p1");
+        vm.P1 = new Dj1.P1Link.Locating.P1Launcher(true, "/l", "/h", (_, _) => throw error, _ => true);
+        vm.SelectedNode = vm.PlaylistsNode.Children[0];
+        Assert.False(vm.OpenPlaylistInP1());
+        Assert.Equal("P1 で開けませんでした: 失敗", vm.MessageText);
+    }
+
+    [Fact]
+    public void T_R99_名前が使えない文字だけのプレイリストは既定の名前で書き出す()
+    {
+        _lib.Playlists.CreatePlaylist("...");
+        var vm = NewVm();
+        vm.P1PlaylistFolder = Path.Combine(_dir, "p1");
+        vm.P1 = new Dj1.P1Link.Locating.P1Launcher(true, "/l", "/h", (_, _) => { }, _ => true);
+        vm.SelectedNode = vm.PlaylistsNode.Children[0];
+        Assert.True(vm.OpenPlaylistInP1());
+        Assert.True(File.Exists(Path.Combine(_dir, "p1", "プレイリスト.m3u8")));
+    }
+
+    [Fact]
     public void 履歴は日ごとに出て今日の印が付き_再生した順と時刻()
     {
         var a = AddTrack("a");

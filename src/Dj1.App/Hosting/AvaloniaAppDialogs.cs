@@ -39,4 +39,7 @@ public sealed class AvaloniaAppDialogs : IAppDialogs
 
     /// <inheritdoc />
     public Task<bool> ShowStemModelAsync(Dj1.ViewModels.P1.StemModelViewModel viewModel) => StemModelWindow.ShowAsync(_owner, viewModel);
+
+    /// <inheritdoc />
+    public Task ShowRecordingSaveAsync(Dj1.ViewModels.Recording.RecordingSaveViewModel viewModel) => RecordingSaveWindow.ShowAsync(_owner, viewModel);
 }

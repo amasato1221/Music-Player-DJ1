@@ -96,4 +96,16 @@ public sealed class AppHostOptions
 
     /// <summary>「P1 から取り込み」の窓のファイル・フォルダの選択</summary>
     public IP1ImportDialogs? P1ImportDialogs { get; init; }
+
+    /// <summary>ミックス録音の保存先の既定（ミュージック\DJ1 録音。null なら録音ボタンを出さない。v1.0）</summary>
+    public string? RecordingFolder { get; init; }
+
+    /// <summary>録音の保存先を選ぶ窓を出す処理（null なら保存先を変えられない）</summary>
+    public Func<Task<string?>>? PickRecordingFolder { get; init; }
+
+    /// <summary>P1 を起動する部品（録音・プレイリストを P1 で開く、L-04・L-05。null なら使わない）</summary>
+    public Dj1.P1Link.Locating.P1Launcher? P1Launcher { get; init; }
+
+    /// <summary>「P1 で開く」で書き出すプレイリストの置き場所（null なら一時フォルダ）</summary>
+    public string? P1PlaylistFolder { get; init; }
 }

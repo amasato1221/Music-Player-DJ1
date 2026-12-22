@@ -46,6 +46,8 @@
                   ToolTip.Tip="M3U / M3U8 を読み込む（P1 のプレイリストも）" AutomationProperties.Name="プレイリストを読み込む" />
           <Button x:Name="ExportButton" Content="書出" Command="{Binding ExportPlaylistCommand}" Margin="0,0,4,4"
                   ToolTip.Tip="選んでいるプレイリストを M3U8 に書き出す（P1 で開けます）" AutomationProperties.Name="プレイリストを書き出す" />
+          <Button x:Name="OpenInP1Button" Content="P1 で開く" Command="{Binding OpenPlaylistInP1Command}" Margin="0,0,4,4"
+                  ToolTip.Tip="選んでいるプレイリストを P1 のプレイヤーで開く（P1 が入っているときだけ）" AutomationProperties.Name="プレイリストを P1 で開く" />
           <Button x:Name="ImportFromP1Button" Content="P1 から" Command="{Binding ImportFromP1Command}" Margin="0,0,4,4"
                   ToolTip.Tip="P1 のプレイリスト・書き出し先・パート分離の結果を取り込む" AutomationProperties.Name="P1 から取り込み" />
         </WrapPanel>

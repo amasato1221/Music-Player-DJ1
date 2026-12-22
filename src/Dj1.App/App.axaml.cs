@@ -124,12 +124,32 @@ public sealed class App : Application
                 DefaultSaveFolder = paths.Stems,
             }),
             P1ImportDialogs = libraryDialogs,
+            RecordingFolder = Dj1.Engine.Recording.RecordingFiles.DefaultFolder(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic)),
+            PickRecordingFolder = () => libraryDialogs.PickFolderAsync("録音の保存先を選ぶ"),
+            P1Launcher = new Dj1.P1Link.Locating.P1Launcher(
+                OperatingSystem.IsWindows(),
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                StartProcess),
+            P1PlaylistFolder = Path.Combine(paths.LocalData, "p1-playlists"),
         });
         window.DataContext = _host.Start();
         window.Opened += async (_, _) => await _host.RunStartupAsync();
         desktop.MainWindow = window;
         desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
         desktop.Exit += (_, _) => OnExit();
+    }
+
+    /// <summary>P1 を起動する（シェルを通さず、引数は 1 つずつ渡す）。</summary>
+    private static void StartProcess(string executable, IReadOnlyList<string> arguments)
+    {
+        var info = new System.Diagnostics.ProcessStartInfo(executable) { UseShellExecute = false };
+        foreach (string argument in arguments)
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        System.Diagnostics.Process.Start(info)?.Dispose();
     }
 
     private void OnExit()

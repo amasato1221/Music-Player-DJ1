@@ -1,0 +1,69 @@
+<!--
+  録音の保存（W-05）。名前・保存先・曲目を確かめて保存する。保存したら P1 の録音・エフェクトで開ける（P1 がなければ灰色＋理由）。
+  破棄は確かめてから消す。×で閉じたときは録音を失わないよう今の名前で保存する。
+-->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:rec="using:Dj1.ViewModels.Recording"
+        x:Class="Dj1.App.Views.RecordingSaveWindow"
+        x:DataType="rec:RecordingSaveViewModel"
+        Title="録音の保存"
+        Width="640" Height="520" MinWidth="520" MinHeight="420"
+        WindowStartupLocation="CenterOwner">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnDefinitions="Auto,*,Auto" Margin="16" RowSpacing="8" ColumnSpacing="8">
+    <TextBlock Text="名前" VerticalAlignment="Center" />
+    <TextBox Grid.Column="1" Grid.ColumnSpan="2" x:Name="NameBox" Text="{Binding Name}" AutomationProperties.Name="録音の名前" />
+
+    <TextBlock Grid.Row="1" Text="保存先" VerticalAlignment="Center" />
+    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="FolderText" Text="{Binding Folder}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+               ToolTip.Tip="{Binding Folder}" />
+    <Button Grid.Row="1" Grid.Column="2" x:Name="PickFolderButton" Content="選ぶ…" Command="{Binding PickFolderCommand}"
+            AutomationProperties.Name="保存先を選ぶ" />
+
+    <TextBlock Grid.Row="2" Text="形式" VerticalAlignment="Center" />
+    <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" x:Name="FormatText" Text="{Binding FormatText}" TextWrapping="Wrap" />
+
+    <TextBlock Grid.Row="3" Grid.ColumnSpan="3" x:Name="SplitText" Text="{Binding SplitText}" TextWrapping="Wrap"
+               IsVisible="{Binding SplitText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    <TextBlock Grid.Row="4" Grid.ColumnSpan="3" x:Name="WarningText" Text="{Binding WarningText}" Classes="warning" TextWrapping="Wrap"
+               IsVisible="{Binding WarningText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <Border Grid.Row="5" Grid.ColumnSpan="3" Classes="panel">
+      <Grid RowDefinitions="Auto,*">
+        <TextBlock Text="曲目（30 秒以上鳴った曲）" FontWeight="Bold" Margin="0,0,0,4" />
+        <TextBlock Grid.Row="1" x:Name="NoTracklistText" Text="30 秒以上鳴った曲はありません" Opacity="0.7"
+                   IsVisible="{Binding !HasTracklist}" />
+        <ListBox Grid.Row="1" x:Name="TracklistList" ItemsSource="{Binding Tracklist}" IsVisible="{Binding HasTracklist}"
+                 AutomationProperties.Name="曲目">
+          <ListBox.ItemTemplate>
+            <DataTemplate DataType="rec:TracklistRow">
+              <Grid ColumnDefinitions="72,*">
+                <TextBlock Text="{Binding TimeText}" FontFamily="monospace" />
+                <TextBlock Grid.Column="1" Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Border>
+
+    <StackPanel Grid.Row="6" Grid.ColumnSpan="3" Spacing="2">
+      <CheckBox x:Name="OpenInP1Box" Content="保存したら P1 で開く（P1 の録音・エフェクトで編集）"
+                IsChecked="{Binding OpenInP1}" IsEnabled="{Binding CanOpenInP1}" AutomationProperties.Name="保存したら P1 で開く" />
+      <TextBlock x:Name="P1UnavailableText" Text="{Binding P1UnavailableText}" Opacity="0.7" TextWrapping="Wrap"
+                 IsVisible="{Binding P1UnavailableText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    </StackPanel>
+
+    <TextBlock Grid.Row="7" Grid.ColumnSpan="3" x:Name="ErrorText" Text="{Binding ErrorText}" Classes="warning" TextWrapping="Wrap"
+               IsVisible="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <StackPanel Grid.Row="8" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="DiscardButton" Content="破棄…" Command="{Binding DiscardCommand}" IsVisible="{Binding !IsSaved}"
+              AutomationProperties.Name="録音を破棄する" />
+      <Button x:Name="SaveButton" Content="保存" IsDefault="True" Command="{Binding SaveCommand}" IsVisible="{Binding !IsSaved}"
+              AutomationProperties.Name="録音を保存する" />
+      <Button x:Name="CloseButton" Content="閉じる" Command="{Binding CloseCommand}" IsVisible="{Binding IsSaved}"
+              AutomationProperties.Name="閉じる" />
+    </StackPanel>
+  </Grid>
+</Window>

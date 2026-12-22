@@ -313,6 +313,17 @@
           </StackPanel>
           <Button x:Name="FxButton" Classes="choice" Classes.selected="{Binding IsFxOpen}" Content="FX" Command="{Binding ToggleFxCommand}"
                   ToolTip.Tip="エフェクトの帯を開く・閉じる" />
+          <!-- ミックス録音（F-53）。録音中は赤くして経過時間を出す -->
+          <Button x:Name="RecordButton" Classes="record" Classes.on="{Binding Recording.IsRecording, FallbackValue=False}"
+                  IsVisible="{Binding Recording, Converter={x:Static ObjectConverters.IsNotNull}}"
+                  Command="{Binding Recording.ToggleCommand}"
+                  ToolTip.Tip="{Binding Recording.ButtonText}" AutomationProperties.Name="{Binding Recording.ButtonText}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="● 録音" />
+              <TextBlock x:Name="RecordElapsed" Text="{Binding Recording.ElapsedText}" FontFamily="monospace"
+                         IsVisible="{Binding Recording.IsRecording, FallbackValue=False}" />
+            </StackPanel>
+          </Button>
         </StackPanel>
         <!-- 真ん中: お知らせ（前回の異常終了を送ったときなど）と更新の帯（W-08）。狭いときは文を「…」で縮める -->
         <Grid Grid.Column="1" ColumnDefinitions="*,*" ColumnSpacing="8" Margin="12,0" VerticalAlignment="Center">
