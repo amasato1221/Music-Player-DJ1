@@ -1,6 +1,10 @@
 # Music-Player-DJ1
 
-音楽編集ソフト P1（[Music-Software-P1](https://github.com/amasato1221/Music-Software-P1)）と連携できる DJ ソフト「DJ1」です。Windows と Mac で動く予定です（現在は設計段階）。
+音楽編集ソフト P1（[Music-Software-P1](https://github.com/amasato1221/Music-Software-P1)）と連携できる DJ ソフト「DJ1」です。Windows と Mac で動きます。
+
+## 使い方
+- 説明書（PDF）: アプリの「ヘルプ → 説明書（PDF）」、またはリリースのページの `DJ1-Manual-Windows.pdf`・`DJ1-Manual-Mac.pdf`（原稿は [docs/説明書](docs/説明書)）
+- [Mac 版インストール手順書（PDF）](docs/guides/DJ1_Mac版インストール手順書.pdf)（友人に配る用。元の HTML は [docs/guides/src](docs/guides/src)）
 
 ## 設計書
 - [基本設計書](docs/01_基本設計書.md)

@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>DJ1 Mac版 インストール手順書</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm 15mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "IPAPGothic", "IPAGothic", sans-serif; font-size: 10.5pt; line-height: 1.7; color: #222; margin: 0; }
+  h1 { font-size: 22pt; margin: 0; color: #1d1d1f; }
+  h2 { break-after: avoid; font-size: 15pt; border-left: 6px solid #2f7bf5; padding: 2px 0 2px 10px; margin: 22px 0 10px; background: #f2f6fd; page-break-after: avoid; }
+  h3 { font-size: 12pt; margin: 16px 0 6px; color: #1f4fa8; page-break-after: avoid; }
+  p { margin: 4px 0 8px; }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0 12px; page-break-inside: avoid; }
+  th, td { border: 1px solid #c9ced6; padding: 6px 8px; vertical-align: top; text-align: left; }
+  th { background: #eef1f5; }
+  code, .file { font-family: "IPAGothic", monospace; background: #f3f3f3; border-radius: 3px; padding: 0 4px; font-size: 9.5pt; word-break: break-all; }
+  .cover { height: 245mm; display: flex; flex-direction: column; justify-content: center; text-align: center; page-break-after: always; }
+  .cover .sub { font-size: 14pt; color: #555; margin-top: 10px; }
+  .cover .meta { margin-top: 40px; font-size: 10pt; color: #666; }
+  .cover .logo { margin: 0 auto 28px; }
+  .box { border-radius: 6px; padding: 8px 12px; margin: 10px 0; page-break-inside: avoid; }
+  .note { background: #fff8e1; border: 1px solid #f0c64b; }
+  .warn { background: #fdecec; border: 1px solid #e58b8b; }
+  .tip { background: #eaf6ee; border: 1px solid #7fc495; }
+  .box b.label { display: inline-block; margin-right: 6px; }
+  ol.steps { padding-left: 0; list-style: none; counter-reset: s; margin: 6px 0 10px; }
+  ol.steps > li { counter-increment: s; position: relative; padding-left: 34px; margin: 6px 0; page-break-inside: avoid; }
+  ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%; background: #2f7bf5; color: #fff; font-weight: bold; text-align: center; line-height: 24px; font-size: 10pt; }
+  .btn { display: inline-block; border: 1px solid #aab; border-radius: 4px; padding: 0 6px; background: #fafafa; font-size: 9.5pt; line-height: 1.5; }
+  .fig { text-align: center; margin: 8px 0 12px; page-break-inside: avoid; }
+  .fig .cap { font-size: 9pt; color: #666; margin-top: 2px; }
+  .toc { columns: 2; padding-left: 20px; }
+  .flow { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+  .flow div.st { border: 2px solid #2f7bf5; border-radius: 8px; padding: 6px 10px; font-size: 9.5pt; text-align: center; background: #f4f8ff; min-width: 96px; }
+  .flow span { color: #2f7bf5; font-size: 14pt; }
+  .pb { page-break-before: always; }
+  .small { font-size: 9pt; color: #555; }
+</style>
+</head>
+<body>
+<!-- この手順書の元。PDF は docs/guides/DJ1_Mac版インストール手順書.pdf（Playwright の page.pdf で A4 に印刷する）。P1 の docs/guides の Mac 版手順書と同じ形 -->
+<section class="cover">
+  <div class="logo">
+    <svg width="120" height="120" viewBox="0 0 120 120">
+      <rect x="0" y="0" width="120" height="120" rx="26" fill="#1e2430"/>
+      <circle cx="44" cy="60" r="28" fill="none" stroke="#22c3e6" stroke-width="7"/>
+      <circle cx="44" cy="60" r="9" fill="#22c3e6"/>
+      <circle cx="84" cy="60" r="20" fill="none" stroke="#f59a3a" stroke-width="6"/>
+      <circle cx="84" cy="60" r="6" fill="#f59a3a"/>
+    </svg>
+  </div>
+  <h1>DJ1</h1>
+  <div class="sub">Mac 版 インストール手順書</div>
+  <div class="meta">対象：macOS 14（Sonoma）以降の Mac<br>2026年12月 作成</div>
+</section>
+
+<h2>もくじ</h2>
+<ol class="toc">
+  <li>はじめに</li>
+  <li>自分の Mac の種類を調べる</li>
+  <li>ダウンロードする</li>
+  <li>インストールする（警告が出たときの許可）</li>
+  <li>初めて起動する</li>
+  <li>更新のしかた（安定版と開発者版）</li>
+  <li>Mac 版で違うところ</li>
+  <li>不具合の情報の送信について</li>
+  <li>アンインストール（削除）</li>
+  <li>困ったとき</li>
+</ol>
+
+<div class="flow">
+  <div class="st">① Mac の種類を<br>調べる</div><span>▶</span>
+  <div class="st">② .pkg を<br>ダウンロード</div><span>▶</span>
+  <div class="st">③ 警告を<br>1回だけ許可</div><span>▶</span>
+  <div class="st">④ インストーラー<br>で入れる</div><span>▶</span>
+  <div class="st">⑤ 起動して<br>使う</div>
+</div>
+<p class="small" style="text-align:center">全体の流れ（10分ほどで終わります）</p>
+
+<h2>1. はじめに</h2>
+<p>DJ1 は、2 台または 4 台のデッキで曲をつないで流し、ミキサーとエフェクトで混ぜて録音できる無料の DJ ソフトです。同じ作者の音楽ソフト「Music Software P1」（以下 P1）と組み合わせて使うこともできます。この手順書では、Mac に入れて使い始めるまでを説明します。使い方は、アプリの「ヘルプ」→「説明書（PDF）」で読めます。</p>
+<table>
+  <tr><th style="width:30%">必要なもの</th><th>内容</th></tr>
+  <tr><td>macOS</td><td>macOS 14（Sonoma）以降。macOS 13 以前では動きません</td></tr>
+  <tr><td>Mac の種類</td><td>Intel の Mac、Apple シリコン（M1・M2 など）の Mac のどちらでも使えます。<b>ダウンロードするファイルが違う</b>ので、次の章で確かめてください</td></tr>
+  <tr><td>ヘッドホンで試聴するとき</td><td>マスター（スピーカー）と別に音を出せる装置（USB オーディオインターフェースや USB ヘッドホンなど）</td></tr>
+  <tr><td>インターネット</td><td>ダウンロードと自動更新に使います</td></tr>
+  <tr><td>Mac のログインパスワード</td><td>インストールのときに入力します</td></tr>
+</table>
+<div class="box note"><b class="label">ご注意</b>このアプリは個人が作っているもので、Apple の審査（署名・公証）を受けていません。そのため、最初に開くときだけ macOS が「検証できません」という警告を出します。4章の手順で許可すれば使えます。</div>
+
+<h2>2. 自分の Mac の種類を調べる</h2>
+<ol class="steps">
+  <li>画面左上の <b>リンゴのマーク（アップルメニュー）</b> をクリックします</li>
+  <li><b>「この Mac について」</b> を選びます</li>
+  <li>出てきた画面の <b>「チップ」</b> または <b>「プロセッサ」</b> の行を見ます</li>
+</ol>
+<div class="fig">
+<svg width="470" height="200" viewBox="0 0 470 200" font-family="IPAPGothic" font-size="12">
+  <rect x="5" y="5" width="460" height="190" rx="10" fill="#fff" stroke="#bbb"/>
+  <circle cx="22" cy="20" r="5" fill="#ff5f57"/><circle cx="38" cy="20" r="5" fill="#febc2e"/><circle cx="54" cy="20" r="5" fill="#28c840"/>
+  <rect x="190" y="35" width="90" height="56" rx="6" fill="#dfe3ea"/>
+  <text x="235" y="110" text-anchor="middle" font-size="15" font-weight="bold">MacBook Air</text>
+  <rect x="85" y="124" width="300" height="24" rx="4" fill="#fff3c4" stroke="#f0b400" stroke-width="2"/>
+  <text x="95" y="141">チップ</text><text x="200" y="141" font-weight="bold">Apple M2</text>
+  <text x="95" y="168" fill="#666">メモリ</text><text x="200" y="168" fill="#666">8 GB</text>
+  <text x="395" y="141" fill="#d08b00" font-size="11">← ここを見る</text>
+</svg>
+<div class="cap">「この Mac について」の画面（例。Intel の Mac では「プロセッサ」と表示されます）</div>
+</div>
+
+<table>
+  <tr><th>表示</th><th>Mac の種類</th><th>ダウンロードするファイル</th></tr>
+  <tr><td>「チップ」に <b>Apple M1・M2・M3・M4</b> など</td><td>Apple シリコン</td><td><span class="file">MusicPlayerDJ1-osx-arm64-Setup.pkg</span></td></tr>
+  <tr><td>「プロセッサ」に <b>Intel</b></td><td>Intel</td><td><span class="file">MusicPlayerDJ1-osx-x64-Setup.pkg</span></td></tr>
+</table>
+<div class="box tip"><b class="label">覚え方</b><b>arm64</b> ＝ Apple シリコン（M1 など）、<b>x64</b> ＝ Intel です。</div>
+
+<h2>3. ダウンロードする</h2>
+<ol class="steps">
+  <li>Safari などで次のページを開きます<br>
+    <code>https://github.com/amasato1221/Music-Player-DJ1/releases/latest</code></li>
+  <li>緑色の <b>「Latest」</b> の印が付いたページ（安定版）が開いたことを確かめます</li>
+  <li>下の方の <b>「Assets」</b> の一覧から、2章で選んだファイルをクリックしてダウンロードします（見つからないときは「Show all … assets」を押すと全部表示されます）</li>
+  <li>ファイルは「ダウンロード」フォルダに保存されます</li>
+</ol>
+
+<div class="fig">
+<svg width="500" height="250" viewBox="0 0 500 250" font-family="IPAPGothic" font-size="11.5">
+  <rect x="5" y="5" width="490" height="240" rx="8" fill="#fff" stroke="#bbb"/>
+  <text x="20" y="30" font-size="15" font-weight="bold">DJ1 1.0.0</text>
+  <rect x="110" y="17" width="48" height="18" rx="9" fill="#fff" stroke="#1f883d"/><text x="134" y="30" text-anchor="middle" fill="#1f883d" font-size="10">Latest</text>
+  <text x="20" y="60" font-weight="bold">▼ Assets</text>
+  <g fill="#0969da">
+    <text x="35" y="84">MusicPlayerDJ1-osx-arm64-dev-Setup.pkg</text>
+    <text x="35" y="108">MusicPlayerDJ1-osx-arm64-Portable.zip</text>
+  </g>
+  <rect x="25" y="116" width="350" height="22" rx="3" fill="#e6f4ea" stroke="#1f883d" stroke-width="2"/>
+  <text x="35" y="132" fill="#0969da" font-weight="bold">MusicPlayerDJ1-osx-arm64-Setup.pkg</text>
+  <text x="385" y="132" fill="#1f883d" font-weight="bold">← Apple シリコン</text>
+  <g fill="#0969da">
+    <text x="35" y="160">MusicPlayerDJ1-osx-x64-dev-Setup.pkg</text>
+    <text x="35" y="184">MusicPlayerDJ1-osx-x64-Portable.zip</text>
+  </g>
+  <rect x="25" y="192" width="350" height="22" rx="3" fill="#e6f4ea" stroke="#1f883d" stroke-width="2"/>
+  <text x="35" y="208" fill="#0969da" font-weight="bold">MusicPlayerDJ1-osx-x64-Setup.pkg</text>
+  <text x="385" y="208" fill="#1f883d" font-weight="bold">← Intel</text>
+  <text x="35" y="235" fill="#888">（ほかに Windows 用や説明書の PDF、.nupkg などのファイルも並んでいます）</text>
+</svg>
+<div class="cap">ダウンロードページの「Assets」の例</div>
+</div>
+
+<table>
+  <tr><th style="width:42%">ファイル名に含まれる文字</th><th>意味</th><th style="width:16%">選ぶ？</th></tr>
+  <tr><td><code>-Setup.pkg</code>（<code>-dev</code> なし）</td><td>安定版のインストーラー</td><td><b>これを選ぶ</b></td></tr>
+  <tr><td><code>-dev-Setup.pkg</code></td><td>開発者版のインストーラー（6章）</td><td>選ばない</td></tr>
+  <tr><td><code>-Portable.zip</code></td><td>インストールせずに使う上級者向けの形</td><td>選ばない</td></tr>
+  <tr><td><code>DJ1-Manual-Mac.pdf</code></td><td>Mac 版の説明書（アプリにも入っています）</td><td>読みたいとき</td></tr>
+  <tr><td><code>win</code>・<code>.exe</code>・<code>.nupkg</code>・<code>.json</code> など</td><td>Windows 用や自動更新用のファイル</td><td>選ばない</td></tr>
+</table>
+<div class="box note"><b class="label">ご注意</b>「Pre-release」の印が付いたページは開発者版です。上の URL（末尾が <code>/latest</code>）から開けば、自動で安定版のページになります。</div>
+
+<h2>4. インストールする</h2>
+<h3>4-1. 最初に出る警告を許可する（1回だけ）</h3>
+<p>ダウンロードした <span class="file">.pkg</span> をダブルクリックすると、次のような警告が出て開けません。これは Apple の審査を受けていないアプリで必ず出るもので、故障ではありません。</p>
+<div class="fig">
+<svg width="400" height="210" viewBox="0 0 400 210" font-family="IPAPGothic" font-size="12">
+  <rect x="5" y="5" width="390" height="190" rx="12" fill="#f6f6f6" stroke="#bbb"/>
+  <circle cx="200" cy="40" r="20" fill="#f5b72f"/><text x="200" y="47" text-anchor="middle" font-size="22" font-weight="bold" fill="#fff">!</text>
+  <text x="200" y="85" text-anchor="middle" font-weight="bold">"MusicPlayerDJ1-osx-…-Setup.pkg"は開いていません</text>
+  <text x="200" y="107" text-anchor="middle" font-size="10.5" fill="#444">Apple は、"MusicPlayerDJ1-…pkg" に Mac に損害を与えたり、</text>
+  <text x="200" y="123" text-anchor="middle" font-size="10.5" fill="#444">プライバシーを侵害する可能性のあるマルウェアが含まれていないことを</text>
+  <text x="200" y="139" text-anchor="middle" font-size="10.5" fill="#444">検証できませんでした。</text>
+  <rect x="30" y="152" width="160" height="28" rx="6" fill="#2f7bf5"/><text x="110" y="171" text-anchor="middle" fill="#fff" font-weight="bold">完了</text>
+  <rect x="210" y="152" width="160" height="28" rx="6" fill="#e3e3e3"/><text x="290" y="171" text-anchor="middle">ゴミ箱に入れる</text>
+  <text x="110" y="200" text-anchor="middle" font-size="10" fill="#2f7bf5">↑ こちらを押す</text>
+</svg>
+<div class="cap">macOS 15 の警告の例（macOS の版によって文章は少し違います）</div>
+</div>
+
+<ol class="steps">
+  <li>警告の画面で <span class="btn">完了</span>（macOS 14 では <span class="btn">OK</span>）を押します。<b><span class="btn">ゴミ箱に入れる</span> は押さないでください</b></li>
+  <li>リンゴのマーク →「<b>システム設定</b>」を開きます</li>
+  <li>左の一覧から「<b>プライバシーとセキュリティ</b>」を選びます</li>
+  <li>右側を下の方までスクロールし、「<b>セキュリティ</b>」の欄に出ている「"MusicPlayerDJ1-…pkg" は…」の横の <span class="btn">このまま開く</span> を押します</li>
+  <li>Mac のログインパスワード（または Touch ID）を入れます</li>
+  <li>もう一度確認が出たら <span class="btn">開く</span>（または <span class="btn">このまま開く</span>）を押します。インストーラーが始まります</li>
+</ol>
+<div class="fig">
+<svg width="500" height="190" viewBox="0 0 500 190" font-family="IPAPGothic" font-size="12">
+  <rect x="5" y="5" width="490" height="180" rx="10" fill="#fff" stroke="#bbb"/>
+  <rect x="5" y="5" width="160" height="180" rx="10" fill="#eef0f3"/>
+  <text x="18" y="40" fill="#555">一般</text>
+  <text x="18" y="64" fill="#555">サウンド</text>
+  <rect x="12" y="76" width="146" height="22" rx="5" fill="#2f7bf5"/><text x="18" y="92" fill="#fff" font-size="11">プライバシーとセキュリティ</text>
+  <text x="18" y="118" fill="#555">デスクトップとDock</text>
+  <text x="180" y="35" font-weight="bold" font-size="14">プライバシーとセキュリティ</text>
+  <text x="180" y="62" font-weight="bold">セキュリティ</text>
+  <text x="180" y="84" font-size="11">アプリケーションの実行許可: App Store と確認済みの開発元</text>
+  <text x="180" y="108" font-size="11">"MusicPlayerDJ1-…pkg" は Mac を保護するために</text>
+  <text x="180" y="124" font-size="11">ブロックされました。</text>
+  <rect x="380" y="134" width="96" height="28" rx="6" fill="#fff3c4" stroke="#f0b400" stroke-width="2"/><text x="428" y="153" text-anchor="middle" font-weight="bold">このまま開く</text>
+  <text x="370" y="153" text-anchor="end" font-size="10.5" fill="#d08b00">ここを押す →</text>
+</svg>
+<div class="cap">「システム設定」→「プライバシーとセキュリティ」の下の方（例）</div>
+</div>
+
+<div class="box tip"><b class="label">ポイント</b>
+「このまま開く」が表示されるのは、警告が出てからしばらく（1時間ほど）の間だけです。見当たらないときは、もう一度 .pkg をダブルクリックして警告を出してから、システム設定を開き直してください。<br>
+macOS 14 では、.pkg を <b>control キーを押しながらクリック → 「開く」→「開く」</b> でも許可できます（macOS 15 以降はこの方法は使えません）。
+</div>
+<div class="box warn"><b class="label">安全のために</b>許可するのは、3章の GitHub のページから自分でダウンロードしたファイルだけにしてください。メールなどで送られてきた別のファイルは開かないでください。</div>
+
+<h3>4-2. インストーラーで入れる</h3>
+<ol class="steps">
+  <li>インストーラーの画面で <span class="btn">続ける</span> を押して進みます</li>
+  <li><span class="btn">インストール</span> を押し、Mac のログインパスワードを入れます</li>
+  <li>「インストールが完了しました」と出たら <span class="btn">閉じる</span> を押します（「インストーラを削除しますか？」と聞かれたら、ゴミ箱に入れてかまいません）</li>
+  <li>「<b>アプリケーション</b>」フォルダに「<b>DJ1</b>」が入ります</li>
+</ol>
+
+<h2>5. 初めて起動する</h2>
+<ol class="steps">
+  <li>Finder の「アプリケーション」フォルダ（または Launchpad）から「<b>DJ1</b>」を開きます</li>
+  <li>もし 4-1 と同じ警告が出たら、同じ手順（システム設定 →「プライバシーとセキュリティ」→「このまま開く」）で許可します</li>
+  <li>「<b>利用上の注意</b>」が出ます。読んで <span class="btn">同意する</span> を押します</li>
+  <li><b>不具合の情報を作成者に送ってよいか</b>を聞かれます（8章）。どちらを選んでもアプリは使えます</li>
+  <li>上部バーの「<b>設定</b>」（⌘,）→「<b>ライブラリ</b>」で、曲の入ったフォルダを加えて <span class="btn">保存</span> を押すと、曲が一覧に並びます</li>
+  <li>「設定」→「<b>音声出力</b>」で、マスター（スピーカー）とヘッドホン（試聴）の出力先を選びます。<span class="btn">マスターで鳴らす</span> <span class="btn">ヘッドホンで鳴らす</span> で音を確かめられます</li>
+</ol>
+<div class="box tip"><b class="label">操作のヒント</b>説明書や Windows 版の説明で「Ctrl」と書かれているキーは、Mac では <b>⌘（command）</b> です（例：録音 ＝ ⌘R、元に戻す ＝ ⌘Z）。キーの割り当ては「ヘルプ」→「キー割り当て…」で変えられます。</div>
+
+<h2>6. 更新のしかた（安定版と開発者版）</h2>
+<p><b>更新は自動です。</b> 新しい版が公開されると、アプリの起動時に自動でダウンロードされます。終わると上部バーに「<b>再起動して更新</b>」が出るので、押すとすぐ更新されます。押さなくても、アプリを終了したときに更新されます。演奏中（曲を流している間・録音中）は再起動しません。もう一度インストールし直す必要はありません。</p>
+<ul>
+  <li>Intel 用と Apple シリコン用は、それぞれ自分の種類の新しい版だけを受け取ります</li>
+  <li>自動の確認のオン・オフは、「設定」→「<b>更新</b>」で変えられます</li>
+</ul>
+
+<table>
+  <tr><th style="width:18%"></th><th>安定版（おすすめ）</th><th>開発者版</th></tr>
+  <tr><td>どんな版？</td><td>ひととおり確認してから出す、ふだん使い向けの版</td><td>新しい機能を安定版より先に試せる版。不具合が残っていることがあります</td></tr>
+  <tr><td>見分け方</td><td>ダウンロードページに「Latest」の印。ファイル名に <code>-dev</code> なし</td><td>「Pre-release」の印。ファイル名に <code>-dev</code></td></tr>
+  <tr><td>切り替え</td><td colspan="2">「設定」→「更新」→「<b>受け取る更新</b>」で選びます。最初は「安定版」です。<br>開発者版から安定版に戻しても版は戻らず、次の安定版が出たときに安定版へ切り替わります</td></tr>
+</table>
+<div class="box tip"><b class="label">おすすめ</b>特に頼まれていなければ、<b>「安定版」のまま</b>使ってください。</div>
+
+<h2>7. Mac 版で違うところ</h2>
+<table>
+  <tr><th style="width:35%">機能</th><th>Mac 版では</th></tr>
+  <tr><td>低遅延（排他モード）</td><td>選べません（Windows 版だけの設定です）。音が途切れるときは「設定」→「音声出力」のバッファを大きくしてください</td></tr>
+  <tr><td>曲のファイル</td><td>WAV・AIFF・FLAC・MP3・M4A・OGG を Windows 版と同じように読み込めます（MP3・M4A などは macOS の機能で読み込みます）</td></tr>
+  <tr><td>ショートカットキー</td><td>Windows の Ctrl は ⌘（command）になります。⌘Q・⌘W・⌘H は macOS が使うので割り当てられません</td></tr>
+  <tr><td>P1 と一緒に使う</td><td>P1 の Mac 版を「アプリケーション」フォルダに入れておくと、「P1 で開く」が使えます</td></tr>
+</table>
+
+<h2>8. 不具合の情報の送信について</h2>
+<p>初めて起動したとき、不具合やクラッシュ（強制終了）の情報を作成者に送ってよいかを聞かれます。<b>「はい」を選んだときだけ</b>、エラーが起きたときに自動で送られます。あとから「設定」→「更新」の「不具合の情報を作成者へ送る」でいつでも変えられます。</p>
+<table>
+  <tr><th>送るもの</th><th>送らないもの</th></tr>
+  <tr><td>エラーの内容と起きた場所、アプリと macOS の版、直前の記録（50行まで）</td><td>ユーザー名、Mac の名前、ファイルの名前と場所、操作の履歴</td></tr>
+</table>
+<p class="small">送り先は Sentry（不具合を集めるサービス）で、作成者だけが見られます。</p>
+
+<h2>9. アンインストール（削除）</h2>
+<ol class="steps">
+  <li>アプリを終了します（⌘Q）</li>
+  <li>Finder の「アプリケーション」フォルダの「<b>DJ1</b>」をゴミ箱に入れます</li>
+  <li>設定やライブラリも消したいときは、下の表のフォルダもゴミ箱に入れます（曲のファイルそのものは入っていません）</li>
+</ol>
+<table>
+  <tr><th style="width:32%">中身</th><th>場所</th></tr>
+  <tr><td>設定・ライブラリ・解析の結果・パート</td><td><code>~/Library/Application Support/Music-Player-DJ1/</code></td></tr>
+  <tr><td>記録（ログ）</td><td><code>~/Library/Logs/Music-Player-DJ1/</code></td></tr>
+  <tr><td>ミックス録音</td><td><code>~/Music/DJ1 録音/</code></td></tr>
+</table>
+<p>これらのフォルダは、Finder のメニュー「移動」→「フォルダへ移動…」（⇧⌘G）に上の場所を貼り付けると開けます。</p>
+<div class="box warn"><b class="label">ご注意</b>「ミックス録音」のフォルダには、自分で録音した音が入っています。残したいものは、ゴミ箱に入れる前に別の場所へ移してください。</div>
+
+<h2>10. 困ったとき</h2>
+<table>
+  <tr><th style="width:36%">こんなとき</th><th>こうしてください</th></tr>
+  <tr><td>「このまま開く」が見つからない</td><td>.pkg（またはアプリ）をもう一度ダブルクリックして警告を出し、すぐにシステム設定の「プライバシーとセキュリティ」を下までスクロールしてください</td></tr>
+  <tr><td>間違えて「ゴミ箱に入れる」を押した</td><td>3章からもう一度ダウンロードしてください</td></tr>
+  <tr><td>macOS 13 以前の Mac で開けない</td><td>macOS 14 以降が必要です。リンゴのマーク →「システム設定」→「一般」→「ソフトウェアアップデート」で更新できるか確かめてください</td></tr>
+  <tr><td>Apple シリコンの Mac に Intel 用（x64）を入れてしまった</td><td>「Rosetta をインストールしますか？」と出たり、動きが重くなったりします。9章の手順で削除し、<code>osx-arm64</code> の方を入れ直してください</td></tr>
+  <tr><td>音が出ない</td><td>Mac の音量と、「設定」→「音声出力」のマスター出力を確かめてください。ミキサーの音量フェーダー・マスター音量・クロスフェーダーの位置も確かめてください</td></tr>
+  <tr><td>ヘッドホンから音が出ない</td><td>「設定」→「音声出力」のヘッドホン出力に、マスターと別の装置を選んでください。試聴したいチャンネルの「CUE」をオンにします</td></tr>
+  <tr><td>アプリが急に終わる・おかしな動きをする</td><td>起きたことを、このアプリを紹介した人や作成者へ知らせてください。9章の「記録（ログ）」のフォルダのファイルを添えてもらえると、原因を調べやすくなります</td></tr>
+</table>
+
+<div class="box note" style="margin-top:20px">
+<b>このアプリについて</b><br>
+DJ1 は非商用の個人制作ソフトです。わからないことがあれば、このアプリを紹介した人に気軽に聞いてください。
+</div>
+
+</body>
+</html>
